@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
 # Run one command so it cannot change the host, and leaves nothing behind.
 #
-# The boundary is bubblewrap: every namespace unshared, the system bound
-# read-only, and the only writable paths are tmpfs (which the kernel frees when
-# the last process exits) plus whatever the caller explicitly exports.
+# The boundary is bubblewrap: seven of the eight namespace types unshared, the
+# system bound read-only, and the only writable paths are tmpfs (which the kernel
+# frees when the last process exits) plus whatever the caller explicitly exports.
+#
+# Seven, not eight. Measured by comparing /proc/self/ns inodes inside and outside:
+# cgroup, ipc, mnt, net, pid, user and uts are unshared; the *time* namespace is
+# not, because bubblewrap has no flag for it. What that costs is small -- a shared
+# time namespace lets a process compare timestamps against the host's uptime -- but
+# it means "every namespace" would be a false statement, so it is not made here.
+#
+# The residue guarantee is the mount namespace's work: `--ro-bind / /` plus tmpfs
+# over $HOME and $TMPDIR. The other namespaces are not decoration -- they are what
+# stops a command signalling, tracing or reaching a process outside itself -- but
+# they are not what makes "nothing survives" true.
 #
 # Why it exists: an agent that tries several approaches leaves debris and runs
 # with the user's full rights. This is the one thing to reach for instead of a

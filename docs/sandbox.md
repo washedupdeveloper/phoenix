@@ -146,6 +146,27 @@ writes "to its home" or "to tmp" writes into memory that the kernel frees. The
 control file is what makes the check honest: if the masking ever stops working, the
 host home changes and the check fails instead of silently passing.
 
+## What is actually unshared
+
+Measured by comparing `/proc/self/ns` inode numbers inside the sandbox against the
+host's, so this is what the kernel reports rather than what the flags imply:
+
+| Namespace | Inside | Why it matters |
+| --- | --- | --- |
+| cgroup | unshared | no view of the host's cgroup tree |
+| ipc | unshared | no shared memory or message queues with the host |
+| mnt | unshared | **this is what makes writes fail** |
+| net | unshared | loopback only |
+| pid | unshared | sees only its own processes |
+| user | unshared | its root is not the host's root |
+| uts | unshared | its own hostname |
+| time | **shared** | bubblewrap has no flag for it |
+
+The time namespace is the exception, and it is a real one: a process inside can
+compare timestamps against the host's uptime, which can hint at host activity. It
+is an information leak, not an escape. Saying "every namespace" would be wrong, so
+the tool does not say it.
+
 ## What this is not
 
 - Not a defence against a kernel or QEMU escape. It is a different kernel, not a
