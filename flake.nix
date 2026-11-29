@@ -69,16 +69,6 @@
     # `nix flake update luninet` is how a newly-registered peer reaches this machine.
     # Join procedure and blast radius: docs/luninet.md.
     luninet.url = "github:the-computer-club/luninet";
-
-    # Board support for the Pi: kernel, firmware and the `/boot/firmware` plumbing.
-    # `main` is the branch its README tells you to track, so `nix flake update
-    # nixos-raspberrypi` is the whole upgrade, and the lock still pins a commit.
-    #
-    # `nixpkgs` is deliberately NOT followed here, unlike every other input above:
-    # its kernel patches and firmware pairing are tested against the nixpkgs it locks,
-    # and ours moves. The cost is a second nixpkgs in the store; their own cachix
-    # covers most of it. Revisit if the vendor kernel ever fails to build.
-    nixos-raspberrypi.url = "github:nvmd/nixos-raspberrypi/main";
   };
 
   outputs =
@@ -96,18 +86,20 @@
         ./modules/flake/atomvm.nix
         ./modules/flake/runner.nix
         ./modules/flake/openspec.nix
+        ./modules/flake/sandbox.nix
+        ./modules/flake/sandbox-checks.nix
+        ./modules/flake/vm-sandbox.nix
       ];
 
-      # `aarch64-linux` is here for the Pi: a machine's platform must appear in
-      # `systems` before it can be declared (`test_every_machine_runs_on_a_declared_system`),
-      # and `checks.nixos-<name>` is generated from this list. It is a build contract,
-      # not a second devshell -- see docs/testing.md for what runs per system.
+      # One system, because one platform is targeted. A system must be declared here
+      # before a machine or a template can claim it (`test_every_machine_runs_on_a_declared_system`),
+      # and the reverse check fails a declared system that nothing aims at, so this list
+      # and the templates move together.
       #
-      # Declared is not gated. `.github/workflows/gate.yml` builds this system only, so no
-      # run builds the arm leg; it is one flag (`--all-systems`) away when that changes.
+      # Closing a platform removes its whole cost, not just this line: see
+      # docs/platform-scope.md for what a close took with it and how to restore one.
       systems = [
         "x86_64-linux"
-        "aarch64-linux"
       ];
 
       clan = {
@@ -120,10 +112,6 @@
           username = "nixolotl";
           homeManagerModule = inputs.home-manager.nixosModules.home-manager;
           nixosWslModule = inputs.nixos-wsl.nixosModules.default;
-          # The Pi's board support: a machine template imports from it, and clan makes
-          # the `nixpkgs.lib.nixosSystem` call, so this is the only seam that reaches
-          # that flake's modules.
-          inherit (inputs) nixos-raspberrypi;
           # A mesh peer list is data rather than a module: the machine reads
           # `peers.nix` and `inventory.json` through `luninet.nix` (docs/luninet.md).
           inherit (inputs) luninet;
@@ -154,6 +142,7 @@
               ++ [
                 inputs'.clan-core.packages.clan-cli
                 config.treefmt.build.wrapper
+                config.packages.sandbox
               ];
 
             devshell.startup.pre-commit.text = config.pre-commit.installationScript;

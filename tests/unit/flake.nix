@@ -133,10 +133,9 @@ in
 
     # The other direction of `test_every_machine_runs_on_a_declared_system` in
     # the `system` group: a declared system that nothing in the repository aims at
-    # is surface nothing exercises. `systems` may legitimately lead the machines --
-    # the Pi's `aarch64-linux` is declared, and its checks leg built by CI, while the
-    # machine itself is still one `clan machines create` away -- so a machine
-    # TEMPLATE counts as aiming at a system. The template's platform is read from the
+    # is surface nothing exercises. `systems` may legitimately lead the machines -- a
+    # template can aim at a platform before anyone runs `clan machines create` -- so a
+    # machine TEMPLATE counts as aiming at a system. The template's platform is read from the
     # same `platform.nix` the template's own `nixpkgs.hostPlatform` comes from, not
     # restated here: a second copy would drift, and drifting is what this catches.
     test_the_declared_systems_are_the_systems_the_machines_run_on = {

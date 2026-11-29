@@ -14,7 +14,6 @@
   # Machine skeletons, read by clan from `clan.templates.machine`:
   #
   #   clan machines create <name> --template .#bare-metal-x86
-  #   clan templates apply machine .#raspberry-pi-4 pi      # the same command, aliased
   #
   # The `.#` is load-bearing: a bare name selects clan's builtin templates
   # (`clanInternals.templates.machine`), which is a different set, and the failure reads
@@ -29,10 +28,6 @@
     bare-metal-x86 = {
       description = "x86_64 bare metal: platform, systemd-boot, hostname from the machine name, topology stub.";
       path = ./templates/machine/bare-metal-x86;
-    };
-    raspberry-pi-4 = {
-      description = "Raspberry Pi 4 Model B (aarch64-linux) with the vendor kernel and firmware from nixos-raspberrypi.";
-      path = ./templates/machine/raspberry-pi-4;
     };
   };
 

@@ -6,11 +6,11 @@
 # there would skip the VM tests while reporting green over a smaller gate than the one
 # a commit runs locally. A skipped tier is not a passing tier.
 #
-# The gate builds THIS system only. `--all-systems` would also build every declared
-# platform, which today means `aarch64-linux` under emulation on every push. That leg is
-# off by decision: `aarch64-linux` stays in `flake.nix` because the Pi's platform must be
-# declared before a machine can claim it, but no run tests it. To turn it back on, add
-# `--all-systems` to the command below; nothing else changes.
+# The gate builds THIS system only. One platform is declared, so `--all-systems` and the
+# plain command are the same work today; the matrix below stays a matrix so a second
+# platform is an entry rather than a rewrite. Adding one is: declare it in `flake.nix`,
+# restore or add a template that aims at it, and add the matrix entry.
+# docs/platform-scope.md is the procedure.
 #
 # What this job must NOT do is run untrusted code, and the trigger set is the control
 # rather than any guard written inside this file. `pull_request` is deliberately ABSENT:
@@ -41,8 +41,8 @@ permissions:
 jobs:
   gate:
     runs-on: [ self-hosted, linux, kvm ]
-    # A cold aarch64 leg is minutes; a dependency bump that rebuilds the closure is
-    # longer. This is a backstop against a hung runner, not a build budget.
+    # A cold rebuild is minutes; a dependency bump that rebuilds the closure is longer.
+    # This is a backstop against a hung runner, not a build budget.
     timeout-minutes: 120
     steps:
       # Pinned to a commit, not a tag: a mutable tag is a moving target that would run

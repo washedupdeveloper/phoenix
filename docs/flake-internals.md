@@ -32,7 +32,8 @@ still derives pkgs from `nixpkgs.hostPlatform` and the `nixpkgs.*` options, and 
 
 A listed system promises every `perSystem` output evaluates for it, and
 `nix flake check --all-systems` builds them — so a system needs a machine behind it.
-`x86_64-linux` today; `aarch64-linux` with the Pi.
+`x86_64-linux` is the only one declared; `docs/platform-scope.md` records what closing
+a platform took with it.
 
 ## Input `follows`
 

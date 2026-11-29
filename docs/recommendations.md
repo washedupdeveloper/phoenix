@@ -59,10 +59,12 @@ input evaluates with. The one remaining duplicate, `flake-compat`, is two differ
 
 ## 2. flake-parts
 
-- **2.1 Add `aarch64-linux` to `systems` when the Pi exists.** `systems` is a build contract — every
-  `perSystem` output must evaluate for each entry and `nix flake check --all-systems` builds them — so
-  `x86_64-linux` is alone: the only architecture with a machine behind it. `inputs.systems`
-  (`github:nix-systems/default/future-26.11`) would bring ~11 systems including darwin. Stay explicit.
+- **2.1 `aarch64-linux` is closed, not pending.** `systems` is a build contract — every
+  `perSystem` output must evaluate for each entry — and `x86_64-linux` is alone because it
+  is the only architecture with a machine behind it. arm64 left scope on 2026-11-29 with
+  its template, input and emulation registration; `docs/platform-scope.md` is the restore
+  procedure. `inputs.systems` (`github:nix-systems/default/future-26.11`) would bring ~11
+  systems including darwin. Stay explicit.
 - **2.2 Keep `perSystem.devshells` lowercase.** devshell declares the lowercase option and maps it to
   `devShells` itself; renaming bypasses the mapping and loses `devshell.startup` and `devshell.env`.
 - **2.3 One module per concern under `modules/` is the right shape.** flake-parts takes plain `imports`,

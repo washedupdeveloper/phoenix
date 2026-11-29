@@ -8,7 +8,6 @@ hand-copied file forgets — the platform and the topology stub — are already 
 
 ```console
 clan machines create thinkpad --template .#bare-metal-x86    # x86_64, systemd-boot
-clan machines create pi --template .#raspberry-pi-4          # aarch64, vendor kernel
 clan templates list                                          # what else is on offer
 ```
 
@@ -25,7 +24,7 @@ therefore `config.clan.core.settings.machine.name` rather than a second spelling
 convention once the machine exists, there is no import list:
 
 ```nix
-{ config, lib, pkgs, ... }:            # the Pi's template also takes `nixos-raspberrypi`
+{ config, lib, pkgs, ... }:
 {
   nixpkgs.hostPlatform = import ./platform.nix;   # the template's platform, as data
   networking.hostName = config.clan.core.settings.machine.name;
@@ -112,16 +111,17 @@ Without it the machine still builds and renders a node — empty, attached to no
 — and `test_every_machine_declares_its_guest_relationship` fails.
 
 **6. Add its architecture to `systems` if new.** A build contract: every `perSystem`
-output must build under `nix flake check --all-systems`; a Pi is `aarch64-linux`, and
-`aarch64-linux` is already declared. The aarch64 leg builds on the WSL guest through
-`boot.binfmt.emulatedSystems` (qemu-user under binfmt_misc): measured at 8.6s against
-8.3s for the same rebuilt check, since that leg is evaluation and trivial builders. The
-VM tier is skipped there by decision — `modules/flake/tests.nix` gates it — because a
-QEMU guest of an emulated system is nested emulation, and `docs/testing.md` says why.
+output must build for every declared system, and the reverse check fails a declared
+system that nothing aims at. Only `x86_64-linux` is declared, so a machine on anything
+else needs the platform restored first — `docs/platform-scope.md` lists what a close
+removed (the template, the input, any emulation registration) and the order to restore
+it in. The VM tier is skipped on a foreign platform by decision —
+`modules/flake/tests.nix` gates it — because a QEMU guest of an emulated system is
+nested emulation, and `docs/testing.md` says why.
 
 **7. Run the gate:** `nix flake check --keep-going`. It builds the machine you are on.
-`--all-systems` adds every declared platform, which is what a new architecture needs once;
-CI does not do it, so run it by hand the first time a machine introduces one. Expect a first failure; these assertions catch a half-added machine, in
+`--all-systems` adds every declared platform; with one declared system it adds nothing.
+Expect a first failure; these assertions catch a half-added machine, in
 firing order:
 
 | assertion | what it caught |

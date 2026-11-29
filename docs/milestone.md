@@ -21,7 +21,6 @@ reachable over SSH with their own secrets:
 | machine | architecture | what it is |
 | --- | --- | --- |
 | `workstation` | `x86_64-linux` | Already exists: a WSL guest on the Windows host, self-managed, no `deploy` block. It keeps the services it has today. |
-| `pi` | `aarch64-linux` | A Raspberry Pi 4 Model B. Bare minimum on purpose: it boots, it joins the overlay, and it runs nothing else. It is the always-on overlay peer, so a machine that is not at home can still reach the machines that are. |
 | `thinkpad` | `x86_64-linux` | A bare-metal laptop, switched locally, secrets in sops on disk. It carries mycelium, power and suspend settings, fingerprint login, file sync and the devshell toolchain — not just boot, an account and dotfiles. Disk encryption is deliberately not in the first install; that decision is the owner's and is deferred, below. |
 
 Decisions taken with the target. Each one is a constraint on the work below, not a
@@ -29,12 +28,12 @@ preference to re-litigate:
 
 - **The transport is clan's mycelium service.** Machines are reachable by overlay
   address, and nothing is exposed to the internet to make that work.
-- **The Pi is the always-on peer, not a service host.** The MQTT broker stays on
-  `workstation`. Mycelium's hosted public nodes are discovery and NAT traversal; they do
-  not make an offline machine reachable, which is the whole reason this role exists and
-  why it can be the Pi's only job.
+- **arm64 is out of scope.** The Pi that would have been the always-on overlay peer is
+  not part of this infrastructure, so the role is unfilled: the MQTT broker on
+  `workstation` is reachable only when that host is on. Restoring the platform is
+  `docs/platform-scope.md`; sections below that describe the Pi are kept as history.
 - **Remote machines are deployed to; the workstation is switched.** `clan deploy` over
-  SSH for `pi` and `thinkpad`, local `switch` for `workstation`.
+  SSH for `thinkpad`, local `switch` for `workstation`.
 - **CI gates every change and runs at home.** A self-hosted runner on `workstation`,
   because the e2e tier needs `/dev/kvm` and GitHub-hosted runners do not have it. Pull
   requests with that job required before merge.
@@ -58,27 +57,20 @@ of needing new ones. The fleet is not a rewrite.
 
 ### 1. The build contract — reached 2026-10-20
 
-- **Both platforms declared.** `systems` is `[ "x86_64-linux" "aarch64-linux" ]`, and the
-  aarch64 leg builds on `workstation` through `boot.binfmt.emulatedSystems` — qemu-user
-  under binfmt_misc, registered by `systemd-binfmt` from `/etc/binfmt.d/nixos.conf`. This
-  repository had disabled that service on a claim measurement disproved; the comment in
-  `modules/clanServices/wsl/default.nix` records what was measured. Cost of the leg:
-  8.6 s against 8.3 s for the same rebuilt check, because it is evaluation and trivial
-  builders. The VM tier is skipped there by `modules/flake/tests.nix` — nested emulation
-  proves nothing about a Pi.
+- **One platform declared.** `systems` is `[ "x86_64-linux" ]`. Both were declared at the
+  time this milestone closed; arm64 was closed on 2026-11-29 with its template, its
+  `nixos-raspberrypi` input and the `boot.binfmt.emulatedSystems` registration that built
+  it (`docs/platform-scope.md`). Nothing measurable was given up: the emulated leg cost
+  8.6 s against 8.3 s for the same rebuilt check, because it was evaluation and trivial
+  builders.
 - **Machine templates exist**, read by clan from `clan.templates.machine` in `clan.nix`:
-  `clan machines create <name> --template .#bare-metal-x86` and `... --template
-  .#raspberry-pi-4` (the `.#` selects this flake; a bare name selects clan's builtins).
-  Each template carries a `platform.nix` that both its skeleton and the `systems`
-  assertion read, so a declared system may lead the machine that will use it.
+  `clan machines create <name> --template .#bare-metal-x86` (the `.#` selects this flake;
+  a bare name selects clan's builtins). Each template carries a `platform.nix` that both
+  its skeleton and the `systems` assertion read, so a declared system may lead the
+  machine that will use it.
 - **One less declaration per machine.** `username` is a global `clan.specialArgs` entry
   now, so a new machine needs the inventory block and nothing else in `clan.nix` — the
   per-machine `_module.args.username` line and the `machines` block are gone.
-- **The Pi's board support is wired.** `nixos-raspberrypi` is an input whose modules reach
-  machines through `clan.specialArgs`; the board module evaluates against clan's nixpkgs
-  (checked: kernel `linux_rpi-bcm2711-6.18.34`, bootloader `uboot`, firmware at
-  `/boot/firmware`). Its `nixpkgs` is deliberately not followed — its kernel patches are
-  tested against the snapshot it locks, and clan's moves.
 
 ### 1a. How each machine gets onto its disk — the part "deploy" hides
 
