@@ -69,6 +69,16 @@ check "no file from the killed run" 0 "$(find "$H" -maxdepth 2 -name "$M-killed"
 echo "=== 8. refusals ==="
 nix run .#sandbox -- --nonsense >/dev/null 2>&1; check "an unknown option is a refusal" 2 "$?"
 
+echo "=== 9. the nix daemon is not a way out ==="
+SOCK=$(nix run .#sandbox -- sh -c 'ls -A /nix/var/nix/daemon-socket 2>/dev/null | wc -l' 2>/dev/null | tail -1)
+check "no daemon socket inside the sandbox" 0 "${SOCK:-x}"
+NIXDIR=$(dirname "$(dirname "$(readlink -f "$(command -v nix)")")")
+ADDED=$(nix run .#sandbox -- --pkg "$NIXDIR" -- sh -c 'echo probe > /tmp/p; nix store add-file /tmp/p 2>/dev/null' 2>/dev/null | tail -1)
+case "$ADDED" in
+  /nix/store/*) bad "a sandboxed client added a store path" "$ADDED" ;;
+  *)            ok "a sandboxed client cannot add a store path" ;;
+esac
+
 rm -rf "$WT" 2>/dev/null
 echo
 echo "================ SUMMARY ================"

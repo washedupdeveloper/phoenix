@@ -146,6 +146,16 @@ for d in /home /root /mnt/c; do
   [ -d "$d" ] && MASKED+=(--tmpfs "$d")
 done
 
+# The nix daemon socket is a capability, not a file. It is world-writable and
+# reachable through the read-only bind, so a sandboxed client can ask the host's
+# daemon to write the store on its behalf -- measured: `nix store add-file` inside
+# the sandbox returned /nix/store/...-p containing the probe's text. A direct write
+# to /nix/store is refused; this was the way around it. Masked, so a sandboxed `nix`
+# has no daemon to ask and falls back to a direct write, which fails.
+if [ -d /nix/var/nix/daemon-socket ]; then
+  MASKED+=(--tmpfs /nix/var/nix/daemon-socket)
+fi
+
 # Extra masks land after the work-tree bind, so they can hide a path *inside* the
 # work tree. Additive only, which is how the check proves the mechanism against a
 # synthetic directory.
