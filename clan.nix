@@ -11,19 +11,10 @@
   modules."base-system" = ./modules/clanServices/base-system;
   modules."wsl" = ./modules/clanServices/wsl;
 
-  # Machine skeletons, read by clan from `clan.templates.machine`:
-  #
-  #   clan machines create <name> --template .#bare-metal-x86
-  #
-  # The `.#` is load-bearing: a bare name selects clan's builtin templates
-  # (`clanInternals.templates.machine`), which is a different set, and the failure reads
-  # as a missing template rather than a missing prefix.
-  #
-  # A machine template is a plain directory copy -- clan substitutes nothing in one
-  # (only disk templates take `{{placeholders}}`) -- so the skeletons derive what they
-  # can from the machine's own name and state the rest. Copying the wrong one is the
-  # failure they exist to prevent: the platform line and the topology stub are exactly
-  # what a hand-copied file forgets.
+  # Machine skeletons. The `.#` is load-bearing: a bare name selects clan's builtin
+  # templates, and the failure reads as a missing template rather than a missing prefix.
+  # A template is a plain directory copy -- clan substitutes nothing in one -- which is
+  # why it states the platform and the topology stub a hand-copied file forgets.
   templates.machine = {
     bare-metal-x86 = {
       description = "x86_64 bare metal: platform, systemd-boot, hostname from the machine name, topology stub.";
@@ -32,8 +23,8 @@
   };
 
   # Tags are the targeting mechanism: `all` carries the account, the dotfiles,
-  # sshd-with-certs, base-system and the topology importer, so a machine with no tags
-  # gets none of them. Asserted in tests/unit/default.nix.
+  # sshd-with-certs, base-system and the topology importer -- a machine with no tags
+  # gets none of them.
   inventory.machines = {
     workstation = {
       tags = [
@@ -83,9 +74,8 @@
     user-nixolotl = {
       module.name = "users";
       module.input = "clan-core";
-      # Tag-driven: a machine tagged `all` gets the account automatically, so it
-      # cannot be added everywhere else and still have no login. Asserted in
-      # tests/unit/default.nix.
+      # Tag-driven, so no machine can be configured everywhere else and still have
+      # no login.
       roles.default.tags.all = { };
       roles.default.settings = {
         user = "nixolotl";
@@ -100,8 +90,7 @@
       };
     };
 
-    # Spelled out because instance names appear in `clan vars` paths and deploy
-    # output. Tag-driven so no machine is left without dotfiles or a git identity.
+    # Spelled out: instance names appear in `clan vars` paths and deploy output.
     home-manager = {
       module.name = "importer";
       module.input = "clan-core";
@@ -131,14 +120,12 @@
     # Docs: https://clan.lol/docs/26.05/services/official/mycelium
     #
     # The overlay. Every machine gets an address derived from a key this generator
-    # mints for it, so machines are reachable by that address and nothing has to be
-    # exposed to the internet to make it work. `peer` is the only role, assigned to
-    # `all`: a new machine joins the overlay by construction rather than by
-    # remembering a tag, which is the property the Pi depends on (docs/milestone.md).
+    # mints, so machines are reachable by that address without anything being exposed
+    # to the internet. `peer` is the only role, on `all`: a new machine joins by
+    # construction rather than by remembering a tag.
     #
-    # `openFirewall` and `addHostedPublicNodes` keep their defaults (both true).
-    # The open firewall is the reason the `ports` unit group changes when this lands:
-    # TCP 9651 and UDP 9650/9651 become declared, and the test says so out loud.
+    # The firewall stays open (clan's default), which is why TCP 9651 and UDP
+    # 9650/9651 are declared in the `ports` unit group.
     mycelium = {
       module.name = "mycelium";
       module.input = "clan-core";

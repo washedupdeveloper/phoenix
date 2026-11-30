@@ -1,84 +1,54 @@
 # Running an AI agent without letting it touch your machine
 
-Two sandboxes, one command each. Both run your code somewhere that shares nothing with
-your machine, and both leave nothing behind when the command ends. Pick by how much you
-trust the code.
+One command. It runs your code in a place that shares almost nothing with your machine,
+and leaves nothing behind when the command ends.
 
 ## Point a person at this file
 
-If you want to hand someone a working example, the three files that matter are:
+The files that matter:
 
 | File | What it is |
 | --- | --- |
-| `modules/flake/sandbox-guest.nix` | **the whole configuration** — every line is an isolation constraint, ~40 lines |
-| `modules/flake/vm-sandbox.nix` | how it is wired as an app and as a check |
-| `bin/sandbox-vm` | the runner: one command in, its output and exit status out |
+| `bin/sandbox` | the runner, and the only thing you invoke |
+| `modules/flake/sandbox.nix` | how it is packaged: `runtimeInputs`, the app output |
+| `modules/flake/sandbox-checks.nix` | the checks that prove it, run by `nix flake check` |
 
-`openspec/changes/vm-sandbox/` is the reasoning — the measurements, the rejected
-options, and the source critique.
-
-## The two sandboxes
-
-| | `sandbox-vm` | `sandbox` |
-| --- | --- | --- |
-| boundary | **separate kernel** (QEMU/KVM) | namespaces on your kernel |
-| starts in | 38–47 s, measured | instant |
-| tools available | a shell, coreutils, plus `--pkg` | bash and coreutils only |
-| reach | none: no route, no DNS, no host mount | none: no network, no writable host path |
-| use it for | code you do not trust | code you trust, but do not want leaving files |
-
-Use the VM when you are letting an agent write and run code. Use the namespace sandbox
-when you just want a command's mess to disappear.
-
-## Minimal example
+## What you run
 
 ```bash
-# a command, in a VM, with its own exit status back
-nix run .#sandbox-vm -- echo hello
-nix run .#sandbox-vm -- sh -c 'exit 7'; echo "exit was $?"
-
-# give it a tool; nothing is installed at run time
-nix run .#sandbox-vm -- --pkg jq -- sh -c 'echo "{\"a\":1}" | jq .a'
-
-# the fast path, no VM
-nix run .#sandbox -- python3 -c 'print("hello from a namespace")'
+sandbox -- python3 script.py           # no network, no writes survive
+sandbox --devshell -- pytest -q        # this project's tools, still no residue
+sandbox --pkg jq -- sh -c 'jq .a'      # a declared dependency
+sandbox --worktree . -- make           # build in-tree; the changes vanish
 ```
 
-That is the whole interface. There is no daemon, no image to pull, no config file.
+`nix run .#sandbox -- <cmd>` is the same thing without the wrapper on your PATH.
+
+## What it guarantees, and what it does not
+
+- Writes to `$HOME`, `$TMPDIR`, `/tmp`, `/etc` and `/nix/store` do not reach the host.
+  `HOME` and `TMPDIR` point at the sandbox's own tmpfs, so a program that writes "to
+  its home" writes into memory the kernel frees.
+- The network is absent unless `--share-net`.
+- The process tree, hostname and user namespace are its own.
+
+It is a **cleanliness boundary with real isolation properties**, not a defence against a
+kernel escape: bubblewrap shares your kernel, and the *time* namespace stays shared, so a
+process inside can compare timestamps against the host's uptime. `## What is actually
+unshared` below is the measured list.
+
+`nix build` remains the strongest boundary for anything expressible as a derivation.
 
 ## What it proves, not what it claims
 
-```console
-$ nix run .#sandbox-vm -- echo hello
-hello                                    # exit 0, 41 s
+`nix build .#checks.x86_64-linux.sandbox-leaves-nothing` points `HOME` and `TMPDIR` at
+real host directories with a control file, writes to `$HOME`, `$TMPDIR` and `/tmp` from
+inside, then asserts the host home is unchanged and no scratch remains. The control file
+is what keeps it honest: if the masking ever stopped working the host home would change
+and the check would fail instead of passing on a no-op.
 
-$ nix run .#sandbox-vm -- sh -c 'exit 7'; echo "exit was $?"
-exit was 7                               # the command's status, not the VM's
-
-$ nix run .#sandbox-vm -- --pkg jq -- sh -c 'jq --version; touch /nix/store/X || echo STORE_RO'
-jq-1.8.2
-STORE_RO                                 # 47 s
-```
-
-`nix build .#checks.x86_64-linux.sandbox-vm-isolation` boots the guest and asserts, in
-`checks.x86_64-linux` so `nix flake check` runs it:
-
-```console
-PASS the guest is a virtual machine (kvm)
-PASS no default route
-PASS no outbound tcp
-PASS no dns
-PASS eth0 has no carrier (down)
-PASS no /mnt
-PASS no host home
-PASS the store refused a write
-PASS the store's lower layer is a virtiofs share
-PASS memory is bounded (986212 kB)
-PASS one cpu
-PASS a second guest cannot see the first's file
-```
-
-And the wipe, for the fast path: `PASS sandbox-leaves-nothing`.
+`bash scripts/proof-sandbox.sh` runs the wider battery -- exit status, overlay discards,
+network, devshell PATH, a killed run, refusals -- and exits with the number of failures.
 
 ## Doing this in your own repository
 
@@ -108,12 +78,9 @@ perSystem = { pkgs, ... }: {
 `nix build .#checks.<system>.my-sandbox` boots it. That is the minimum: a guest, a
 command, an assertion.
 
-## The one thing to understand before trusting it
-
-An exit code that goes missing must never read as success. `bin/sandbox-vm` writes the
-command's status and output into the build log as markers, and **refuses with exit 2** if
-either marker is absent — so a guest that fails to boot, or a driver that changes its
-output, is a loud failure rather than a quiet pass.
+This is the pattern the NixOS VM check in this repository uses. The VM *runner* -- a
+command in, its status out -- is not shipped: see `openspec/changes/vm-sandbox/` for the
+design, the measurements, and the transport that does not yet work.
 
 ## Devshells: the easy path
 
@@ -166,12 +133,3 @@ The time namespace is the exception, and it is a real one: a process inside can
 compare timestamps against the host's uptime, which can hint at host activity. It
 is an information leak, not an escape. Saying "every namespace" would be wrong, so
 the tool does not say it.
-
-## What this is not
-
-- Not a defence against a kernel or QEMU escape. It is a different kernel, not a
-  formally verified boundary.
-- Not a side-channel boundary: memory and CPU use are visible to the host.
-- Not a network policy: the guest has no route at all, so there is nothing to allow.
-- Not a replacement for `nix build`, which is still the strongest boundary for anything
-  expressible as a derivation.
