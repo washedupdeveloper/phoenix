@@ -29,9 +29,9 @@ preference to re-litigate:
 - **The transport is clan's mycelium service.** Machines are reachable by overlay
   address, and nothing is exposed to the internet to make that work.
 - **arm64 is out of scope.** The Pi that would have been the always-on overlay peer is
-  not part of this infrastructure, so the role is unfilled: the MQTT broker on
+  not part of this infrastructure, so that role is unfilled and the MQTT broker on
   `workstation` is reachable only when that host is on. Restoring the platform is
-  `docs/platform-scope.md`; sections below that describe the Pi are kept as history.
+  `docs/platform-scope.md`.
 - **Remote machines are deployed to; the workstation is switched.** `clan deploy` over
   SSH for `thinkpad`, local `switch` for `workstation`.
 - **CI gates every change and runs at home.** A self-hosted runner on `workstation`,
@@ -57,12 +57,8 @@ of needing new ones. The fleet is not a rewrite.
 
 ### 1. The build contract — reached 2026-10-20
 
-- **One platform declared.** `systems` is `[ "x86_64-linux" ]`. Both were declared at the
-  time this milestone closed; arm64 was closed on 2026-11-29 with its template, its
-  `nixos-raspberrypi` input and the `boot.binfmt.emulatedSystems` registration that built
-  it (`docs/platform-scope.md`). Nothing measurable was given up: the emulated leg cost
-  8.6 s against 8.3 s for the same rebuilt check, because it was evaluation and trivial
-  builders.
+- **One platform declared.** `systems` is `[ "x86_64-linux" ]`
+  (`docs/platform-scope.md`).
 - **Machine templates exist**, read by clan from `clan.templates.machine` in `clan.nix`:
   `clan machines create <name> --template .#bare-metal-x86` (the `.#` selects this flake;
   a bare name selects clan's builtins). Each template carries a `platform.nix` that both
@@ -84,14 +80,6 @@ Verified against the CLI (`clan machines --help`, `install --help`,
   first — a NixOS installer image or the vendor's own OS. The disk layout itself is the
   deferred decision below; `clan templates apply disk ext4-single-disk thinkpad --set
   mainDisk <by-id>` is the one-liner once a layout is chosen.
-- **Pi 4, aarch64.** No kexec on this board, so the SSH-install path starts from a
-  flashed card: the input ships `installerImages.rpi4` (and `nixosModules.sd-image` for a
-  ready system image). Flashing the installer image and running the same `clan machines
-  install pi --target-host root@<pi>` is the documented route; building the machine
-  *as* an SD image is the alternative, and it costs one flake output that imports
-  `nixosModules.sd-image` — worth doing once `machines/pi/` exists, not before.
-- **A disk layout for the Pi** is only needed for the SSH route: the image route carries
-  its own partitioning.
 
 ### 2. The overlay — reached 2026-10-20
 
@@ -114,12 +102,10 @@ Verified against the CLI (`clan machines --help`, `install --help`,
 
 ### 3. CI — prepared 2026-10-20, one interactive step left
 
-- **Done:** `.github/workflows/gate.yml`, running `nix flake check --all-systems
-  --keep-going` on a self-hosted runner labelled `[ "self-hosted" "linux" "kvm" ]`.
-  `--all-systems` is in the job because the bare command builds the *current* system's
-  checks only, which would leave the Pi's leg unbuilt by the one job that exists to prove
-  it. The runner is this machine because the VM tier needs `/dev/kvm` and a hosted runner
-  would skip that tier while reporting green over a smaller gate.
+- **Done:** `.github/workflows/gate.yml`, running `nix flake check --keep-going` on a
+  self-hosted runner labelled `[ "self-hosted" "linux" "kvm" ]`. One platform is
+  declared, so `--all-systems` would be the same work. The runner is this machine
+  because the VM tier needs `/dev/kvm`, which a hosted runner lacks.
 - **The trust boundary, which is what a self-hosted runner makes urgent.** The runner
   executes the workflow file *and* the flake of whatever ref asks for it, on a WSL guest
   with `/mnt/c` and LAN reach. **The trigger set is the control: `pull_request` is
@@ -135,7 +121,7 @@ Verified against the CLI (`clan machines --help`, `install --help`,
   CI needs the repository's fork-approval policy set to require approval for **all**
   external contributors before the trigger can return; that is a repository setting no file
   can assert, so until then the gate runs on push to `main` and on demand, and the
-  pre-merge duty for a same-repository branch is the local `nix flake check --all-systems`.
+  pre-merge duty for a same-repository branch is the local `nix flake check`.
   The caches the job needs are ambient in `base-system`; `cache.clan.lol` buys nothing
   here, since clan-core is consumed for its modules only.
 - **Done:** the runner itself — `services.github-runners.gate` in the workstation's
@@ -162,31 +148,13 @@ Verified against the CLI (`clan machines --help`, `install --help`,
   register, visible in `journalctl -u github-runner-gate`.
 - Branch protection on `main` requiring that job: once, when a run has reported at least
   once, because GitHub will not offer a check it has never seen.
-- `origin/main` is 12 commits behind this tree, so nothing can be a pull request until
-  those land. Pushing is the owner's call, not a side effect of this plan.
+- The feature branches carrying this work are pushed; nothing is a pull request until
+  the owner opens one.
 
-### 4. The Pi — when the board is in hand
+### 4. The Pi — closed
 
-Ready: the input is in place, the template exists, and the overlay joins by tag. What is
-left belongs to the board.
-
-- **Done:** the `nixos-raspberrypi` input, reached as a module through
-  `clan.specialArgs.nixos-raspberrypi` (clan owns the `nixpkgs.lib.nixosSystem` call, so
-  that flake's own helper is not reachable at this seam), and
-  `clan machines create pi --template .#raspberry-pi-4` writes the skeleton that imports
-  `nixos-raspberrypi.nixosModules.raspberry-pi-4.base`. Evaluated against clan's nixpkgs:
-  kernel `linux_rpi-bcm2711-6.18.34`, bootloader `uboot`, firmware at `/boot/firmware`.
-- **Done:** the overlay — `mycelium` is on the tag `all` (section 2), so the Pi joins it
-  by construction and its address comes from its own generator.
-- `deploy.targetHost`: the LAN address first. The overlay address would be better and is
-  only known after `clan vars generate pi`, and whether a public var is readable at
-  evaluation time is still unverified — start with what is knowable, and add the overlay
-  address once it has been measured.
-- Boot: `boot.loader.raspberry-pi` comes from the flake, and the firmware partition is
-  written on activation. Declarative disk layout (disko) against a hand-installed card is
-  a hardware-time decision, made deliberately.
-- Flash route: `installerImages.rpi4` from the input, then
-  `clan machines install pi --target-host root@<ip>` (section 1a).
+arm64 and the `nixos-raspberrypi` input were removed on 2026-11-29; the board is not part
+of this infrastructure. Restoring it is `docs/platform-scope.md`, not a plan kept here.
 
 ### 5. The ThinkPad — when the hardware is in hand
 
@@ -236,10 +204,9 @@ left belongs to the board.
 
 ## What "reached" means
 
-All three machines are declared, `nix flake check --all-systems` builds all three on the
-runner for the push to `main` that carries the last of them, and a `clan deploy` has changed
-something on `pi` and on `thinkpad` over SSH without a local switch. Until the last of those
-is true, the fleet is declared and not deployed.
+`workstation` and `thinkpad` are declared, the gate builds them on the runner, and a
+`clan deploy` has changed something on `thinkpad` over SSH without a local switch. Until
+the last of those is true, the fleet is declared and not deployed.
 
 The gate is not the only verdict. A **council round on the commit in question must be
 `satisfied`** — its exit code, never a reading of its prose — because the gate builds what

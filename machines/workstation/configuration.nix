@@ -7,10 +7,7 @@
   ...
 }:
 let
-  # This machine's view of the mesh: every other peer, read from the pinned input
-  # (luninet.nix). `peerName` is the identity the mesh knows this machine by -- the
-  # owner's own configuration calls this peer `gandalf` (`wg.gandalf.luninet`), and it
-  # is the name to submit in luninet's `peers.nix`.
+  # peerName is the name luninet's peers.nix knows this machine by.
   mesh = import ../../luninet.nix {
     inherit lib luninet;
     peerName = "gandalf";
@@ -24,8 +21,7 @@ in
 
   networking = {
     hostName = "workstation";
-    # Mirrored networking supplies the address from the Windows host; a default
-    # DHCP client would compete with it for the lease.
+    # Mirrored networking supplies the address; DHCP would compete for it.
     useDHCP = false;
   };
 
@@ -33,19 +29,15 @@ in
 
   programs.nix-ld.enable = true;
 
-  # Overrides base-system's mkDefault; `programs.nh.clean` below does the same job
-  # with a keep-policy, and running both would duplicate it.
+  # Overrides base-system's mkDefault; nh.clean below does the same with a keep-policy.
   nix.gc.automatic = false;
 
-  # `nix.settings.max-jobs` / `cores` stay unset on purpose: the NixOS defaults
-  # mean "use the machine", and `cores = 1` is a downgrade, not a safety margin.
-  # Traps and measurement: docs/adr/0003.
+  # `max-jobs`/`cores` unset on purpose: the defaults mean "use the machine" and
+  # `cores = 1` is a downgrade. Traps: docs/adr/0003.
+  # `download-buffer-size` unset: Nix 2.33 fixed the warning at source.
   #
-  # `download-buffer-size` is likewise unset: Nix 2.33 fixed the warning at source.
-
-  # No `boot.binfmt.emulatedSystems`: the flake declares one system, so there is no
-  # foreign platform to build for. Restoring an emulated platform is a line here plus
-  # the platform in `systems` -- docs/platform-scope.md.
+  # No `boot.binfmt.emulatedSystems`: one platform is declared, so nothing foreign is
+  # built. Re-adding one: docs/platform-scope.md.
 
   programs.nh = {
     enable = true;
@@ -56,23 +48,17 @@ in
 
   # --- secrets ---------------------------------------------------------------
   #
-  # One assignment per option, because clan nests every generator under
-  # `clan.core.vars.generators` and three separate spellings of that key are three
-  # homes for one fact (statix W20). Each generator keeps its own reasoning.
+  # One assignment per option: statix W20 counts each spelling of the key as a
+  # separate definition.
   clan.core.vars.generators = {
-    # The WireGuard keypair for the mesh (docs/luninet.md). The PUBLIC half is what the
-    # registration PR puts in luninet's `peers.nix`; the private half never leaves the
-    # vars store -- age-encrypted at rest, deployed to `/run/secrets`, never into the
-    # store. Mint them with
+    # The public half goes in luninet's peers.nix; the private half stays in the vars
+    # store (docs/luninet.md). Regenerating breaks the registration -- a rotation, not
+    # a fix.
     #   clan vars generate workstation --generator luninet
-    # and read the public key back with
     #   clan vars get workstation luninet/pubkey
-    # Regenerating would break the registration, so it is a rotation, not a fix.
     luninet = {
       files.key = {
-        # The interface must pick up a rotated key rather than keep running on the old
-        # one. It is a `systemd-networkd` netdev (no `wg-*` service exists), so the
-        # restart that re-reads the key is networkd's own.
+        # A netdev, not a service: networkd's own restart re-reads a rotated key.
         restartUnits = [ "systemd-networkd.service" ];
       };
       files.pubkey.secret = false;
@@ -128,13 +114,10 @@ in
     };
   };
 
-  # Inert on WSL: nixos-wsl sets `systemd.services.firewall.enable = false`, so
-  # this rule is not enforced and every listener is open -- :22 from base-system and
-  # :1883 here -- to whatever the Windows host is exposed to, mirrored networking
-  # meaning the host's reach. Accepted for a proof-of-concept broker. MQTT is
-  # cleartext (no cafile/certfile), so the password bounds a guesser, not a passive
-  # listener. Written as an eth0 rule so it is already correct if the unit is forced
-  # on: `systemd.services.firewall.enable = lib.mkForce true;`
+  # Inert on WSL: nixos-wsl disables the firewall, so every listener (:22, :1883) is
+  # open to whatever the host reaches, and MQTT is cleartext -- the password bounds a
+  # guesser, not a passive listener. Written as an eth0 rule so forcing the unit on
+  # (`systemd.services.firewall.enable = lib.mkForce true;`) is already correct.
   networking.firewall.interfaces.eth0.allowedTCPPorts = [ 1883 ];
   services = {
     # `prunePaths` replaces the nixpkgs default rather than extending it, so the
@@ -171,24 +154,9 @@ in
 
   # --- luninet (docs/luninet.md) ------------------------------------------------
   #
-  # The owner's own parameters for this peer, which is what makes it work: their
-  # WireGuard interface `wg.gandalf.luninet` at `198.12.96.43:1735`, the address they
-  # routed to this machine (`172.29.83.15/32`), and AllowedIPs covering the whole
-  # routable range so the hub carries what the direct peers cannot.
-  #
-  # Two layers, and the more specific route wins:
-  #
-  #   * `mesh.peers` -- every peer from the pinned peer list, each with its own `/32`
-  #     or `/64`, so a session that can be direct is direct;
-  #   * the hub below -- `172.29.64.0/18` through the owner's endpoint, which is what
-  #     reaches a peer that has no `selfEndpoint` at all.
-  #
-  # `persistentKeepalive` on the hub peer is deliberate rather than idle noise: this
-  # machine has no fixed listen port, so the only way their side can open the session
-  # its route expects is a NAT mapping this side keeps alive.
-  #
-  # `postSetup` scopes DNS to the mesh instead of setting a system-wide resolver: the
-  # `.luni` domain goes to the network's own server, and nothing else does.
+  # The owner's parameters for this peer (docs/luninet.md). Two route layers, most
+  # specific wins: `mesh.peers` per peer, then the hub for a peer with no
+  # `selfEndpoint`.
   networking.wireguard.interfaces.asluni = {
     privateKeyFile = config.clan.core.vars.generators.luninet.files.key.path;
     mtu = 1420;
@@ -203,27 +171,18 @@ in
     ];
   };
 
-  # DNS, the networkd way. `networking.wireguard.useNetworkd` defaults to true as soon as an
-  # interface is declared (nixpkgs: `default = cfg.interfaces != { }`), so this interface is a
-  # `systemd.network` unit and a `postSetup` script is refused by assertion. The module
-  # generates `systemd.network.networks."40-asluni"`; this merges into that same unit, which
-  # makes the resolver part of the configuration rather than a command run once at start-up.
-  # `~luni` is a routing-only domain: queries for `.luni` go to the mesh's server, and no other
-  # name does.
+  # `useNetworkd` defaults to true once an interface is declared, which refuses
+  # `postSetup` by assertion. Merge into the unit the module generates instead.
+  # `~luni` is routing-only: `.luni` goes to the mesh's server, no other name does.
   systemd.network.networks."40-asluni".networkConfig = {
     DNS = [ "172.29.83.1" ];
     Domains = [ "~luni" ];
   };
 
-  # networkd deletes every routing policy rule, route and nexthop it did not
-  # create, on every start -- boot included. On WSL three of those are
-  # load-bearing: the kernel's local-delivery rule (`0: from all lookup local`)
-  # and the mirror's two sets (loopback delivery for `iif eth0|loopback0` and
-  # the `127`/`128` table selects that carry connections between Windows and
-  # the guest). With them gone the guest routes its own addresses out eth0, the
-  # desktop's gateway at `127.0.0.1:9119` dies, and because the purge re-runs at
-  # boot no restart or switch heals it. None of these rules are ours, so the
-  # cleanup has nothing to own here -- keep it off.
+  # networkd deletes every route, rule and nexthop it did not create, on every start.
+  # On WSL the kernel's local-delivery rule and the mirror's iif/table rules are
+  # load-bearing: losing them sends the guest's own addresses out eth0 and kills the
+  # 127.0.0.1:9119 gateway, and no restart heals it because the purge re-runs at boot.
   systemd.network.config.networkConfig = {
     ManageForeignRoutes = false;
     ManageForeignRoutingPolicyRules = false;
@@ -254,13 +213,9 @@ in
       gateways = [ "192.168.68.1" ];
     };
 
-    # `details` only, recomputed null-safely for every listener. The extractor reads
-    # `l.address or "[::]"`, which falls back only when the attribute is ABSENT --
-    # nixpkgs declares it `nullOr str` defaulting to `null`, so a listener that sets
-    # no address interpolates null and the whole topology fails to evaluate
-    # (`cannot coerce null to a string`, docs/adr/0002). Overriding `details` with
-    # `mkForce` stops the extractor's own thunk from being evaluated, so `name`,
-    # `icon` and `id` still come from the extractor and only this field is ours.
+    # The extractor reads `l.address or "[::]"`, which falls back only when the
+    # attribute is ABSENT; nixpkgs defaults it to null, which interpolates and breaks
+    # evaluation (docs/adr/0002). `mkForce` keeps `name`, `icon` and `id` from it.
     services.mosquitto.details = lib.mkForce (
       lib.listToAttrs (
         lib.imap0 (i: l: {
@@ -273,18 +228,15 @@ in
 
   # --- CI -------------------------------------------------------------------------
   #
-  # The gate runs here and nowhere else, because the e2e tier needs `/dev/kvm` and
-  # GitHub-hosted runners have none: they would skip the VM tests while reporting
-  # green over a smaller gate than a commit runs locally. The workflow that asks for
-  # this runner is `.github/workflows/gate.yml`, and its label is `kvm`.
+  # The gate runs here and nowhere else: the e2e tier needs /dev/kvm, which hosted
+  # runners lack, so they would skip it and report green over a smaller gate than a
+  # local commit runs. Workflow `.github/workflows/gate.yml`, label `kvm`; mechanism
+  # `modules/ci-runner.nix`, contract `docs/ci.md`.
   #
-  # `modules/ci-runner.nix` holds the mechanism and `docs/ci.md` the contract; this is
-  # only this machine's answer. The token is minted by hand
-  # (`clan vars generate workstation --generator github-runner-token`), and until it is,
-  # its path is clan's `/no-such-path` sentinel: no service starts, and the first
-  # rebuild after minting turns it on.
-  # This machine's own builds, served to itself over loopback. `bindAddress` is the
-  # single site fact; changing it to the mesh address is all a shared cache needs.
+  # Until the token is minted its path is clan's `/no-such-path` sentinel: no service
+  # starts, and the first rebuild after minting turns it on.
+
+  # This machine's own builds over loopback; `bindAddress` is the only site fact.
   services.binary-cache = {
     enable = true;
     publicKey = "phoenix-cache-1:0xwQWgmY/VCJ84BoDnjdet31MnOAlEdAsUpRzRdxi2U==";
@@ -297,8 +249,7 @@ in
     name = "workstation-gate";
     tokenFile = config.clan.core.vars.generators.github-runner-token.files.token.path;
     labels = [ "kvm" ];
-    # One job per registration, and a restart replaces the registration it left behind.
-    # A runner holds no state between jobs, so nothing is lost either way.
+    # One job per registration; a restart replaces the one it left behind.
     ephemeral = true;
   };
 }

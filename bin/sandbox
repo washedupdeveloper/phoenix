@@ -1,32 +1,17 @@
 #!/usr/bin/env bash
 # Run one command so it cannot change the host, and leaves nothing behind.
 #
-# The boundary is bubblewrap: seven of the eight namespace types unshared, the
-# system bound read-only, and the only writable paths are tmpfs (which the kernel
-# frees when the last process exits) plus whatever the caller explicitly exports.
+# The residue guarantee is the mount namespace: `--ro-bind / /` plus tmpfs over
+# $HOME and $TMPDIR. Seven of the eight namespace types are unshared; *time* is
+# not, because bwrap has no flag for it, which leaks the host's boot instant. See
+# docs/sandbox.md.
 #
-# Seven, not eight. Measured by comparing /proc/self/ns inodes inside and outside:
-# cgroup, ipc, mnt, net, pid, user and uts are unshared; the *time* namespace is
-# not, because bubblewrap has no flag for it. What that costs is small -- a shared
-# time namespace lets a process compare timestamps against the host's uptime -- but
-# it means "every namespace" would be a false statement, so it is not made here.
+#   sandbox -- python3 script.py
+#   sandbox --share-net -- pip install x
+#   sandbox --pkg ripgrep -- rg TODO .
+#   sandbox --worktree . -- pytest -q
 #
-# The residue guarantee is the mount namespace's work: `--ro-bind / /` plus tmpfs
-# over $HOME and $TMPDIR. The other namespaces are not decoration -- they are what
-# stops a command signalling, tracing or reaching a process outside itself -- but
-# they are not what makes "nothing survives" true.
-#
-# Why it exists: an agent that tries several approaches leaves debris and runs
-# with the user's full rights. This is the one thing to reach for instead of a
-# rule to remember. It is not a replacement for `nix build` -- a derivation is
-# the stronger boundary and the right place for anything expressible as one.
-#
-#   sandbox -- python3 script.py             # no network, no writes survive
-#   sandbox --share-net -- pip install x     # a command that must fetch
-#   sandbox --pkg ripgrep -- rg TODO .       # a declared dependency
-#   sandbox --worktree . -- pytest -q        # build in-tree; changes vanish
-#
-# Exits with the command's own status, or 2 for a usage/refusal error.
+# Exits with the command's own status, or 2 for a refusal.
 set -euo pipefail
 
 PROG=sandbox
@@ -77,9 +62,7 @@ while [ $# -gt 0 ]; do
     --keep) KEEP=${2:-}; [ -n "$KEEP" ] || die "--keep needs a directory"; shift 2 ;;
     --flake) FLAKE=${2:-}; [ -n "$FLAKE" ] || die "--flake needs a directory"; shift 2 ;;
     --devshell)
-      # Optional argument: a directory, `dir#attr`, or the current directory. Not
-      # tested with -d, because `.#atomvm` is a flake reference, not a path -- and a
-      # repo with several devshells is exactly when naming one matters.
+      # Not tested with -d: `.#atomvm` is a reference, not a path.
       if [ -n "${2:-}" ] && [ "${2#-}" = "$2" ]; then FLAKE=$2; shift 2; else FLAKE=.; shift; fi ;;
     --pkg) [ -n "${2:-}" ] || die "--pkg needs a name"; PKGS+=("$2"); shift 2 ;;
     --timeout) TIMEOUT=${2:-0}; [ "$TIMEOUT" -gt 0 ] 2>/dev/null || die "--timeout needs a positive number"; shift 2 ;;
@@ -97,16 +80,13 @@ done
 BWRAP=$(command -v bwrap || true)
 [ -n "$BWRAP" ] || die "bubblewrap (bwrap) is not on PATH; refusing to run the command unconfined"
 
-# A minimal base PATH, taken from the binaries this script already runs with, so
-# the sandbox does not inherit the caller's ambient PATH.
+# From the binaries this script already runs with: no ambient PATH.
 BASE_PATH=$(dirname "$(command -v bash)"):$(dirname "$(command -v ls)")
 SANDBOX_PATH=$BASE_PATH
 
 for p in ${PKGS[@]+"${PKGS[@]}"}; do
   case "$p" in
-    # An already-resolved store path: no network, no lookup. This is what a
-    # build-time check uses, and what a caller uses to pin a package the flake
-    # already provisioned.
+    # An already-resolved store path: no network, no lookup.
     /*) out=$p ;;
     *)
       out=$(nix build --no-link --print-out-paths "nixpkgs#$p" 2>/dev/null) ||
@@ -125,11 +105,8 @@ if [ -n "$FLAKE" ]; then
   devpath=$(nix develop "$FLAKE" -c bash -c 'printf %s "$PATH"' 2>/dev/null | tail -1) ||
     die "cannot resolve the devshell '$FLAKE' (expected a directory, or dir#attr)"
   [ -n "$devpath" ] || die "the devshell in '$FLAKE' reported an empty PATH"
-  # Keep only real store paths. `nix develop` inherits the caller's PATH, so on a
-  # host that exports a Windows PATH into WSL the devshell PATH arrives full of
-  # /mnt/c entries: useless inside a sandbox that masks /mnt/c, and exactly the
-  # ambient inheritance this script exists to prevent. Measured: 31 such entries
-  # before this filter.
+  # `nix develop` inherits the caller's PATH, so a WSL host's /mnt/c entries arrive
+  # here -- useless where /mnt/c is masked.
   clean=""
   while IFS= read -r entry; do
     case "$entry" in
@@ -143,19 +120,15 @@ fi
 WORK=${WORKTREE:-$PWD}
 WORK=$(cd "$WORK" && pwd -P) || die "work tree does not exist: ${WORKTREE:-$PWD}"
 
-# Credentials live here; the work tree is bound back below when it sits inside.
 # Fixed, so a caller cannot turn the masking off.
 MASKED=()
 for d in /home /root /mnt/c; do
   [ -d "$d" ] && MASKED+=(--tmpfs "$d")
 done
 
-# The nix daemon socket is a capability, not a file. It is world-writable and
-# reachable through the read-only bind, so a sandboxed client can ask the host's
-# daemon to write the store on its behalf -- measured: `nix store add-file` inside
-# the sandbox returned /nix/store/...-p containing the probe's text. A direct write
-# to /nix/store is refused; this was the way around it. Masked, so a sandboxed `nix`
-# has no daemon to ask and falls back to a direct write, which fails.
+# A capability, not a file: world-writable and reachable, so a sandboxed client can
+# make the host daemon write the store. Masked, so `nix` falls back to a direct
+# write, which fails.
 if [ -d /nix/var/nix/daemon-socket ]; then
   MASKED+=(--tmpfs /nix/var/nix/daemon-socket)
 fi
