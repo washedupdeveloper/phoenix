@@ -68,18 +68,9 @@ of needing new ones. The fleet is not a rewrite.
   now, so a new machine needs the inventory block and nothing else in `clan.nix` — the
   per-machine `_module.args.username` line and the `machines` block are gone.
 
-### 1a. How each machine gets onto its disk — the part "deploy" hides
+### 1a. How each machine gets onto its disk
 
-Verified against the CLI (`clan machines --help`, `install --help`,
-`init-hardware-config --help`), so the commands below are the real ones:
-
-- **ThinkPad, x86_64.** `clan machines init-hardware-config thinkpad --target-host
-  root@<ip>` writes the hardware report (nixos-facter by default) into the machine
-  directory, then `clan machines install thinkpad --target-host root@<ip>` overwrites the
-  target's disk. Both need the target reachable over SSH, which means booting something
-  first — a NixOS installer image or the vendor's own OS. The disk layout itself is the
-  deferred decision below; `clan templates apply disk ext4-single-disk thinkpad --set
-  mainDisk <by-id>` is the one-liner once a layout is chosen.
+The commands, and the SSH boot something must provide first: [`adding-a-machine.md`](./adding-a-machine.md) step 8.
 
 ### 2. The overlay — reached 2026-10-20
 

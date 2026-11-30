@@ -11,14 +11,11 @@ clan machines create thinkpad --template .#bare-metal-x86    # x86_64, systemd-b
 clan templates list                                          # what else is on offer
 ```
 
-The aliased spelling `clan templates apply machine .#bare-metal-x86 thinkpad` runs the
-same command; `nix develop` first, because `clan` lives in the devshell. The selector is
-`.#<template>` and that is not cosmetic: a bare name is looked up in clan's **builtin**
-templates (`clanInternals.templates.machine`), so `--template bare-metal-x86` fails with
-`Failed to select template … via attribute path …#clanInternals.templates.machine."bare-metal-x86"`
-while `clan templates list` happily shows the template under `inputs.self`. The template
-is a plain directory copy, so nothing in it knows the machine's name: the hostname is
-therefore `config.clan.core.settings.machine.name` rather than a second spelling of it.
+The `.#` is load-bearing: a bare name is looked up in clan's **builtin** templates, so
+`--template bare-metal-x86` fails while `clan templates list` still shows it under
+`inputs.self`. Run from `nix develop`. A template is a directory copy that never learns
+the machine's name, which is why the hostname comes from
+`config.clan.core.settings.machine.name`.
 
 **1. What the template leaves you.** `machines/<name>/configuration.nix` — found by
 convention once the machine exists, there is no import list:
@@ -37,9 +34,8 @@ leave the derived lines alone. A laptop that reaches the network only over wifi 
 `interfaces.wlan0` instead of `eth0`; the name is descriptive, and the gate asserts
 only that the *network* exists.
 
-**2. Declare it in `clan.nix`.** One block: `inventory.machines` is what the gate reads.
-Module args are no longer per machine — `username` is a global `clan.specialArgs`
-entry — so there is nothing else to add there:
+**2. Declare it in `clan.nix`.** One block; `username` is a global `clan.specialArgs`
+entry, so a new machine needs nothing else there:
 
 ```nix
 inventory.machines.<name> = {
@@ -48,15 +44,13 @@ inventory.machines.<name> = {
 };
 ```
 
-`clan machines create` also writes an `inventory.json` for what it makes; this
-repository declares machines in `clan.nix` and the gate reads that, so the block above
-is not optional — `test_every_machine_is_in_the_inventory` fails without it. If both
-exist clan merges them, and the file speaks for the keys it carries.
+`clan machines create` also writes an `inventory.json`, and clan merges the two — but
+`test_every_machine_is_in_the_inventory` reads the block above, so it is not optional
+even though a directory plus a derived inventory would evaluate without it.
 
-`deploy.targetHost` is where `clan machines update` reaches a machine that is not on
-the LAN, or one you deploy to rather than `switch` on locally; `workstation` has no
-`deploy` block, being self-managed. **`all` is reserved**: clan adds `all` and `nixos`
-to every machine, so `tags = [ "pi" ]` reads back `[ "pi" "all" "nixos" ]`.
+`deploy.targetHost` is for a machine you deploy to rather than switch on locally;
+`workstation` has none, being self-managed. **`all` is reserved**: clan adds `all` and
+`nixos`, so `tags = [ "pi" ]` reads back `[ "pi" "all" "nixos" ]`.
 `user-nixolotl` and `home-manager` are on `tags.all`, so every machine gets the account
 and home. Do not enumerate machines by name on those instances — that builds, boots,
 and has no account or dotfiles; `test_there_is_one_home_per_machine` fails.
@@ -72,28 +66,16 @@ gives the machine an SSH host key and `users` a password hash, and the toplevel 
 not build without them — the gate reports `error: File 'ssh.id_ed25519.pub' at
 'per-machine/pi/openssh' does not exist.` at `checks.x86_64-linux.nixos-<name>`.
 
-Vars hold 14 files from six generators: `state-version` (`version/value`), `openssh`
-(`ssh.id_ed25519.pub/value`, `ssh.id_ed25519/secret`), `openssh-cert`
-(`ssh.id_ed25519-cert.pub/value`, `.validation-hash`), `user-password-root` /
-`user-password-nixolotl` (`user-password/secret`, `user-password-hash/secret`),
-`mycelium` (`key/secret` for the overlay key, `ip/value` and `pubkey/value` for the
-address and public key — those two are public on purpose, so the machine's address is
-readable without a key), and per-service secrets (`mosquitto-plant-monitor` on
-`workstation`, two files) only where the service runs. They are **sops/age-encrypted at
-rest**, so committing `vars/` is correct; do
-not hand-write them — `state-version` can be emulated, the key material cannot. At rest means
-**for the repository**: on a machine without disk encryption the machine's own age key sits at
-`/var/lib/sops-nix/key.txt`, so the store protects your Git host and your backups, not a
-stolen disk — see [`milestone.md`](./milestone.md) for the accepted consequence.
-The `state-version` generator pins `system.stateVersion` to the fleet's value; skipping it is
-the quieter failure: the machine takes nixpkgs' current release (`26.11`) instead of the
-fleet's `26.05`, and `stateVersion` must never move on an existing machine.
+`vars/per-machine/<name>/` is what the generators wrote — `clan vars list <name>` is the
+list, not this page. They are **sops/age-encrypted at rest**, so committing `vars/` is
+correct and hand-writing them is not: `state-version` can be emulated, the key material
+cannot. At rest means **for the repository** — a machine without disk encryption keeps
+its own age key in plaintext at `/var/lib/sops-nix/key.txt`, so the store protects the
+Git host and the backups, not a stolen disk ([`milestone.md`](./milestone.md)).
 
-**4a. Declare it in `inventory.machines` too.** Clan does not need it —
-`modules/clan/module.nix` derives the inventory from the `machines/` directory, so a
-directory plus `machines.<name>` already evaluates with the account, home and
-`[ "all" "nixos" ]` — but `test_every_machine_is_in_the_inventory` reads the
-inventory **as declared in `clan.nix`**, and a derived test could never fail.
+Skipping `state-version` is the quieter failure: the machine takes nixpkgs' current
+release (`26.11`) instead of the fleet's `26.05`, and `stateVersion` must never move on
+an existing machine.
 
 **5. Give it a place in the topology.** Not in `topology.nix`, which holds the
 non-NixOS devices (router, Windows host, uplink); machines are derived from their own
@@ -139,3 +121,11 @@ Assertions in `tests/unit/*.nix` go over `named` (every machine) or `hmUsers` (e
 home) with `expected = true`, or as a `subtractLists` against the declared set with
 `expected = [ ]` — never against a literal list, which fails the next machine *for
 existing* and whose obvious fix disables the assertion for the machine just added.
+
+**8. Getting it onto a disk.** `clan machines init-hardware-config <name> --target-host
+root@<ip>` writes the hardware report into the machine directory, then `clan machines
+install <name> --target-host root@<ip>` overwrites the target's disk. Both need the
+target reachable over SSH, so something has to be booted first — an installer image or
+the vendor's OS. `clan templates apply disk ext4-single-disk <name> --set mainDisk
+<by-id>` picks a layout once one is chosen; that choice is deferred
+([`milestone.md`](./milestone.md)).
