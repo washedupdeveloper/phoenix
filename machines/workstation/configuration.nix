@@ -160,7 +160,9 @@ in
   networking.wireguard.interfaces.asluni = {
     privateKeyFile = config.clan.core.vars.generators.luninet.files.key.path;
     mtu = 1420;
-    ips = [ "172.29.83.15/32" ];
+    # From the pinned peer list once the registration lands; the literal is the
+    # address before it, and the only place it is written here.
+    ips = if mesh.self == null then [ "172.29.83.15/32" ] else mesh.self.allowedIPs;
     peers = mesh.peers ++ [
       {
         publicKey = "oKOdqE808abkFj55UV3gvBzZtkxhIrDPfBWDSjEqPG4=";

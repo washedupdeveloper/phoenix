@@ -29,10 +29,10 @@ let
   };
 in
 {
-  # Null until the registration PR is merged and the input updated: the interface then
-  # carries no address, which is a no-op rather than an error. The public key in
-  # `vars/.../luninet/pubkey` is what the PR registers.
-  self = all.${peerName} or null;
+  # Null until the registration PR is merged and the input updated. Mapped like every
+  # other peer: the merged entry carries `ipv4`/`ipv6`, not the `allowedIPs` the
+  # consumer needs, so returning it raw would be a second shape on one output.
+  self = if all ? ${peerName} then toPeer all.${peerName} else null;
 
   peers = lib.mapAttrsToList (_: toPeer) (lib.removeAttrs all [ peerName ]);
 }
