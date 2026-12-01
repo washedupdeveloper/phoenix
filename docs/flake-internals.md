@@ -35,6 +35,24 @@ A listed system promises every `perSystem` output evaluates for it, and
 `x86_64-linux` is the only one declared; `docs/platform-scope.md` records what closing
 a platform took with it.
 
+## Where a shared setting goes
+
+Three tiers, cheapest first — [ADR-0001](./adr/0001-clan-flake-parts-architecture.md):
+
+1. **One machine** — `machines/<name>/configuration.nix`.
+2. **2+ machines, no interface** — an entry in `modules/aspects.nix`. An aspect is a
+   function from machine context to a NixOS module; `resolve` refuses one that produces an
+   empty module, because that failure is otherwise silent.
+3. **2+ consumers, each with different settings** — a `clan.service` with a typed
+   interface.
+
+Aspects reach machines through the `aspects` importer instance in `clan.nix`, the same
+`extraModules` seam `home-manager` and `topology` use. Nothing in clan-core changes. Den
+and Gen are not imported, and the reasons are measured: [ADR-0004](./adr/0004-den-and-gen.md).
+
+An aspect does **not** see a machine's `specialArgs` — `username` is not in scope, measured —
+so anything machine-specific is passed to it rather than inherited.
+
 ## Input `follows`
 
 Each input is a flake **module** (`nixosModules.default`, `flakeModule`,

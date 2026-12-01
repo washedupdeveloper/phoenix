@@ -99,6 +99,9 @@ Verified-and-unchanged items sit under "Considered and rejected".
 | `inputs.nix-systems` for `systems` | Pulls ~11 systems including darwin for a homelab. |
 | Replace clan-core's channel-tarball nixpkgs with `github:NixOS/nixpkgs/nixos-unstable` | Clan's published guidance is to follow clan-core; see 3.7. |
 | File the nix-topology mosquitto bug upstream | Fixed locally instead: the workaround is eight lines under `mkForce` and `checks.unit-structure` pins it, so an upstream fix buys a deletion rather than a capability. Reproduce it in one `nix eval` if it ever needs reporting. |
+| Import `den` for aspects | Den's `nix/lib/fx.nix`, `nix/lib/schema.nix` and `nix/flake-packages.nix` call `builtins.fetchTarball`, so evaluating a Den-importing flake fetched seven `gen-*`/`nix-effects` archives from GitHub while `flake.lock` gained one node. It also sets `systems = den.systems`, re-enabling eight closed platforms, and adds a `denful` output no check verifies. The aspect idea is kept natively; see [ADR-0004](./adr/0004-den-and-gen.md). |
+| Adopt Gen's `terminals.nixos` or `den.hosts` | Both generate `nixosConfigurations`, which Clan owns. A second generator is a `defined multiple times` error, not a merge. |
+| Report Den's eval-time `fetchTarball` upstream | Worth knowing, not worth a report: it is how Den composes itself, not a defect it would fix. Recorded here and in ADR-0004 instead. |
 | Collapse `flake-compat` | Two different upstream repositories (`NixOS/flake-compat`, `edolstra/flake-compat`), so there is nothing to follow. |
 | Re-add `typos` to the pre-commit hooks | The existing block was `enable = false` with empty settings. If wanted, enable it properly and expect to build a word list. |
 | Replace `nil` with `nixd` in the pre-commit hooks | git-hooks.nix ships a `nil` hook and no `nixd` hook; `nixd` is in the devshell, but a custom hook buys a lint `statix` and `deadnix` largely cover. |
