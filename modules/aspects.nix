@@ -13,15 +13,33 @@
 # Parametric on purpose: an aspect resolved here does NOT see a Clan machine's
 # `specialArgs` (measured -- `username` is not in scope), so anything
 # machine-specific is passed in rather than inherited.
-{
-  nix-housekeeping = { flake }: {
-    nix.gc.automatic = false;
-    programs.nix-ld.enable = true;
-    programs.nh = {
-      enable = true;
-      clean.enable = true;
-      clean.extraArgs = "--keep-since 7d --keep 4";
-      inherit flake;
+let
+  aspects = {
+    nix-housekeeping = { flake }: {
+      nix.gc.automatic = false;
+      programs.nix-ld.enable = true;
+      programs.nh = {
+        enable = true;
+        clean.enable = true;
+        clean.extraArgs = "--keep-since 7d --keep 4";
+        inherit flake;
+      };
     };
   };
+in
+aspects
+// {
+  # Resolve one aspect and refuse an empty result.
+  #
+  # A module that defines nothing is still valid Nix: it evaluates, the machine
+  # builds, and the aspect silently contributes nothing. That is how a missing
+  # class key went unnoticed -- `programs.nh.enable` stayed false with no error
+  # anywhere. Naming the aspect in the message is the whole point; without it the
+  # failure has no symptom.
+  resolve =
+    name: args:
+    let
+      module = (builtins.getAttr name aspects) args;
+    in
+    if module == { } then throw "aspect '${name}' resolved to an empty module" else module;
 }

@@ -111,7 +111,7 @@
             # Resolved here rather than in clan.nix: an aspect needs no context
             # from this flake beyond what is passed to it.
             aspects = [
-              ((import ./modules/aspects.nix).nix-housekeeping {
+              ((import ./modules/aspects.nix).resolve "nix-housekeeping" {
                 flake = "/home/nixolotl/projects/phoenix";
               })
             ];
