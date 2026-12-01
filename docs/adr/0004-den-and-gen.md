@@ -4,37 +4,52 @@
 
 **Decision.**
 
-1. `den.hosts` is never declared here. Clan owns `nixosConfigurations`.
-2. A feature shared across machines becomes `den.aspects.<name>.nixos` and reaches the
-   machine through its existing import list:
-   `clan.machines.<name>.imports = [ (config.den.lib.aspects.resolve "nixos" config.den.aspects.<name>) ]`.
-3. Den is imported the day a second machine needs a shared feature — not before.
-4. Gen is not adopted.
+1. Den is not imported. `den.hosts` is never declared: Clan owns `nixosConfigurations`.
+2. Aspects are native. `modules/aspects.nix` holds functions from machine context to a
+   NixOS module; a resolved one travels through Clan's existing
+   `inventory.instances.<name>.roles.<role>.extraModules` — the same seam the
+   home-manager and topology importers already use (`clan.nix`).
+3. Gen is not adopted. Its `terminals.nixos` is the same generator collision, and its
+   module typing overlaps merging Clan already performs.
 
-**Why.** Measured in a throwaway flake against the `clan-core` in this lock and the den
-revision fetched on 2026-12-01:
+**Why not Den.** The seam composes — measured in a throwaway flake and again here: both
+flake modules import without an option collision, `nixosConfigurations` stays at one
+entry, and an aspect's config reaches the machine. It is rejected on three measured
+costs, not on taste:
 
-- both flake modules import into one flake-parts flake without an option collision;
-- `nixosConfigurations` stayed at one entry, Clan's;
-- an aspect's `networking.hostName` reached the machine through `clan.machines.<name>.imports`.
-
-The seam closes. What is missing is a consumer: every machine-specific setting in this
-repository is currently written once. An input with no consumer is a fetch, a lock entry
-and a second idiom beside `clanServices`, which already says "this machine gets this
-feature, in this role". Adopting a framework ahead of the need it addresses is the cost
-this decision refuses, not a benefit deferred.
+1. **It fetches code outside the lock.** `builtins.fetchTarball` appears in den's
+   `nix/lib/fx.nix:5`, `nix/lib/schema.nix:29` and `nix/flake-packages.nix:4`.
+   Evaluating a Den-importing flake unpacks `gen-delivery`, `gen-dispatch`,
+   `gen-inspect`, `gen-link`, `gen-view`, `gen-product` and `nix-effects` from
+   github.com archives. `flake.lock` gained exactly one node. A locked flake whose
+   evaluation reaches the network is not reproducible, and in this repository
+   reproducibility is the premise.
+2. **It re-opens the platform contract.** Den's `modules/outputs.nix:26` sets
+   `systems = den.systems`; importing the module made `devShells` and `checks`
+   instantiate for `aarch64-darwin`, `aarch64-linux`, `armv6l-linux`, `armv7l-linux`,
+   `i686-linux`, `powerpc64le-linux`, `riscv64-linux` and `x86_64-freebsd`. This
+   repository closed those on purpose (`docs/platform-scope.md`). `den.systems` is
+   settable, so this is fixable — but it is a fight against a default, not a seam.
+3. **It adds a flake output.** `denful` becomes a custom output with no check, which
+   three of the repository's own tests reject (`test_the_only_custom_output_is_the_topology`,
+   `test_every_custom_output_is_paired_with_a_check`, and the systems assertion). They
+   were right; they are the reason this was caught.
 
 **Rejected.** Importing both generators — a second `flake.nixosConfigurations` is a
-`defined multiple times` error, not a merge. Adopting Den now with no duplicated feature
-to extract. Gen's `terminals.nixos` is the same generator collision, and its value
-(module typing) overlaps merging that Clan already performs.
+`defined multiple times` error, not a merge. Adopting Den and whitelisting `denful`
+plus pinning `den.systems`: three workarounds to keep a dependency that fetches at eval
+time, to obtain a resolver this file already provides in ten lines.
 
-**Cost.** One input and one import when the first aspect appears. Den is pre-1.0 and has
-broken its API before, so the resolver call is the thing to re-measure, not the decision.
+**Cost.** An aspect resolved here is plain Nix, so a class-scoped aspect (Den's `nixos`
+key) has no equivalent — there is one class, NixOS. When a home-manager aspect is
+genuinely needed, that is the moment to revisit, not before.
 
 **Gotchas, measured.**
 
-- `den.lib` is a module function (`{ lib, config, inputs, ... }`), not a flake output;
-  `flakeModule` must be imported before `resolve` exists.
-- The flake-parts module must take `config` as an argument: `mkFlake { ... } ({ config, ... }: { ... })`.
-- `den` has no `nixpkgs` input — `den.inputs.nixpkgs.follows = "nixpkgs"` only warns.
+- Den: `den.lib` is a module function, not a flake output; `resolve` needs `config` as a
+  module argument; `den` has no `nixpkgs` input to follow; options written at the top of
+  an aspect are inert — without the `nixos` class key `resolve` returns an empty module
+  and no error.
+- Clan: an argument added to `clan.nix` must have a default, or the unit tests that
+  import it standalone fail with `called without required argument`.
+- Clan: a resolved aspect does not see a machine's `specialArgs`; pass what it needs.

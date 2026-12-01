@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  username,
   luninet,
   ...
 }:
@@ -27,24 +26,12 @@ in
 
   nixpkgs.hostPlatform = "x86_64-linux";
 
-  programs.nix-ld.enable = true;
-
-  # Overrides base-system's mkDefault; nh.clean below does the same with a keep-policy.
-  nix.gc.automatic = false;
-
   # `max-jobs`/`cores` unset on purpose: the defaults mean "use the machine" and
   # `cores = 1` is a downgrade. Traps: docs/adr/0003.
   # `download-buffer-size` unset: Nix 2.33 fixed the warning at source.
   #
   # No `boot.binfmt.emulatedSystems`: one platform is declared, so nothing foreign is
   # built. Re-adding one: docs/platform-scope.md.
-
-  programs.nh = {
-    enable = true;
-    clean.enable = true;
-    clean.extraArgs = "--keep-since 7d --keep 4";
-    flake = "/home/${username}/projects/phoenix";
-  };
 
   # --- secrets ---------------------------------------------------------------
   #

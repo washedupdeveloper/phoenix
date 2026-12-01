@@ -1,4 +1,7 @@
-{ inputs }:
+{
+  inputs,
+  aspects ? [ ],
+}:
 {
   meta = {
     name = "phoenix";
@@ -96,6 +99,16 @@
       module.input = "clan-core";
       roles.default.tags.all = { };
       roles.default.extraModules = [ ./modules/home/default.nix ];
+    };
+
+    # Aspects: modules written without a machine, resolved per machine. Same
+    # seam as home-manager and topology -- `extraModules`, not a new one, and
+    # no change to clan-core.
+    aspects = {
+      module.name = "importer";
+      module.input = "clan-core";
+      roles.default.tags.all = { };
+      roles.default.extraModules = aspects;
     };
 
     base-system = {

@@ -105,7 +105,18 @@
       ];
 
       clan = {
-        imports = [ (import ./clan.nix { inherit inputs; }) ];
+        imports = [
+          (import ./clan.nix {
+            inherit inputs;
+            # Resolved here rather than in clan.nix: an aspect needs no context
+            # from this flake beyond what is passed to it.
+            aspects = [
+              ((import ./modules/aspects.nix).nix-housekeeping {
+                flake = "/home/nixolotl/projects/phoenix";
+              })
+            ];
+          })
+        ];
         specialArgs = {
           # Global, not per machine: one account exists, every machine carries it, and
           # `base-system` plus the home-manager importer both read it. A per-machine
