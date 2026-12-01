@@ -35,6 +35,25 @@
 
             check-added-large-files.enable = true;
 
+            # Hygiene: checks that belong to the commit rather than to this
+            # project. Nothing here parses phoenix's own content -- those rules are
+            # unit checks in `tests/unit/`, where a failure can explain itself.
+            #
+            # The catalogue renames several hooks relative to pre-commit upstream,
+            # and a wrong name fails with "accessed but has no value defined" rather
+            # than "unknown hook". Note the plural: the hook is `mixed-line-endings`,
+            # its binary is `mixed-line-ending`.
+            mixed-line-endings = {
+              enable = true;
+              args = [ "--fix=lf" ];
+            };
+
+            trim-trailing-whitespace.enable = true;
+            end-of-file-fixer.enable = true;
+            check-merge-conflicts.enable = true;
+            check-case-conflicts.enable = true;
+            detect-private-keys.enable = true;
+
             deadnix = {
               enable = true;
               settings = {
