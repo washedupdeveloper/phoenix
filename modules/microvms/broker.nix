@@ -40,6 +40,11 @@ in
   ];
 
   networking.hostName = "broker";
+  # qemu's user-mode network delivers the forwarded connection to the guest as an ordinary
+  # packet on eth0, so the guest's own firewall filters it. Without this the host port
+  # accepts and then nothing ever answers: the forward is declared, the broker is running,
+  # and `mosquitto_pub` hangs until it times out. Measured -- it cost this change two days.
+  networking.firewall.allowedTCPPorts = [ 1883 ];
   # Follows the host: `tests/unit` pins the machine's stateVersion and a guest that
   # disagreed with it would be a second, silent version policy.
   system.stateVersion = "26.05";

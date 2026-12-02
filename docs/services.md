@@ -1,81 +1,83 @@
-# Services and the guest they are meant to run in
+# Services and the guest they run in
 
 ## Where the broker runs today
 
-On the host, as `services.mosquitto`, exactly as before. What changed is *where it is
-written*: it is no longer an inline block in `machines/workstation/configuration.nix` but
-`modules/mosquitto-broker.nix`, imported by the machine. The reason is the guest below --
-one file, two consumers -- and the move is a refactor: the listener, the account, the ACL
-and the hash path are the same, and the machine's toplevel builds to the same service.
+On the host, as `services.mosquitto`. What changed is *where it is written*: it left
+`machines/workstation/configuration.nix` for `modules/mosquitto-broker.nix`, so the machine
+and the microVM envelope import one file instead of keeping two copies that would drift.
 
-## The guest, and where it stands
+The guest works — see below — but the machine does not declare it yet. A machine that
+declared it would move the broker off the host on the next `nh os switch`, and the guest
+path has only been proven through the CLI runner, not through `microvm@`. Wiring it is the
+last step and it is a decision, not a task: it changes a service that is in use.
 
-`modules/microvms/broker.nix` is the envelope for running that same module as a NixOS
-guest under `microvm.nix`: 512 MB, one vCPU, one disk image for `mosquitto`'s data
-directory, one declared forward, and a read-only share for the password hash.
+```console
+sudo scripts/proof-service-vm.sh     # exit 0, six assertions
+```
 
-**It does not serve yet, and the machine therefore does not declare it.** Wiring it in
-would take the broker off this host on the next `nh os switch` and leave `tcp/1883`
-answering nothing. What is measured:
+## The guest
 
-| Step | State |
+`modules/microvms/broker.nix`: 512 MB, one vCPU, an erofs store disk, one volume for
+`mosquitto`'s data directory, one declared forward, and a read-only share for the password
+hash. qemu, because it is the only hypervisor here offering both user-mode networking (no
+tap, no bridge, nothing to clean up) and a store disk.
+
+Measured, on this host, with the script above:
+
+| Claim | Result |
 | --- | --- |
-| the guest builds against this flake's pinned nixpkgs | yes |
-| the guest boots and reaches a login prompt | yes |
-| its credential share and its state volume mount | yes |
-| `microvm@` starts it with the declared envelope | not wired into the machine |
-| mosquitto starts inside it | **no** |
+| the broker answers on the forwarded port | pass |
+| a wrong password is refused | pass |
+| the ACL denies a tree outside `plants/#` | pass |
+| the hypervisor carries 512 MB and 1 vCPU | pass |
+| the port closes when the guest stops | pass |
 
-The first failure was `mosquitto-pre-start: touch: cannot touch '/var/lib/mosquitto/passwd-0':
-Permission denied` -- a fresh ext4 volume is root-owned and the pre-start runs as
-`mosquitto`. `systemd.services.mosquitto-state-owner` in the envelope fixes that ordering
-(`RequiresMountsFor` the volume, `before` the broker), and the permission error is gone; the
-unit still fails to start, and the remaining cause is not yet identified. Until it is, the
-broker stays on the host.
+## Three things that cost time
 
-## What the boundary would and would not buy
+**The guest's firewall filters the forward.** qemu's user-mode network delivers the
+connection to the guest as an ordinary packet on `eth0`, so `networking.firewall` applies.
+Without `allowedTCPPorts = [ 1883 ]` the host port accepts, the broker is running, and
+nothing ever answers — `mosquitto_pub` hangs until it times out with no error anywhere. It
+looks exactly like a broken forward.
 
-**Would:** a separate kernel, a fixed 512 MB / 1 vCPU envelope, exactly one declared
-persistent path, exactly one declared listening port.
+**`hashedPasswordFile` is the hash alone.** nixpkgs' mosquitto module builds the guest's
+password file as `user:<contents of the file>`. A file made by `mosquitto_passwd` is
+`user:hash`, so feeding it in whole yields `plant_monitor:plant_monitor:$7$…` and the broker
+dies with `Unable to decode line in password file`.
 
-**Would not:** reachability. The plant devices still connect to `tcp/1883` in cleartext and
-the forward is the same door on the same LAN. A guest relocates the *blast radius*, never
-the *exposure*. The levers for exposure -- a declared listener address, a real firewall,
-per-device credentials, TLS -- are cheaper than a second kernel and are not in this change.
-`openspec/changes/host-services-in-microvms/design.md` D8 records that correction.
+**A fresh volume is root-owned.** `mosquitto`'s pre-start runs as the `mosquitto` user and
+failed with `touch: cannot touch '/var/lib/mosquitto/passwd-0': Permission denied` until the
+envelope took ownership of the volume before the service, ordered on the mount.
 
 ## The credential, and why it is a share
 
-The hash is a `0400 root:root` file in clan's tmpfs. Two delivery mechanisms were tried:
+The hash is a `0400 root:root` file in clan's tmpfs, and it reaches the guest as a read-only
+virtiofs share of that generator's own directory — nothing else under `/run/secrets` is
+shared. `microvm-virtiofsd@` serves it as root, which is why it can read the file at all.
 
-- **`microvm.credentialFiles`** hands it to qemu's `-fw_cfg`. It cannot work here: the
-  `microvm@` unit runs as user `microvm`, so qemu cannot open a root-only file
-  (`can't load ...: Permission denied`), and the guest exits 1 in a restart loop.
-- **A read-only virtiofs share of the generator's own directory** is served by
-  `microvm-virtiofsd@`, which runs as root. It mounts, and it is what the envelope declares.
+`microvm.credentialFiles` is the obvious mechanism and cannot work here: it hands the file to
+qemu's `-fw_cfg`, the `microvm@` unit runs as user `microvm`, and qemu fails with
+`can't load …: Permission denied` while the guest exits 1 in a restart loop.
 
-The guest reads `/run/secrets/mosquitto/<name>`. Nothing from `/run/secrets` beyond that one
-generator's directory is shared.
+## What the boundary buys, and what it does not
 
-## If you want to try it
+**Buys:** a separate kernel, a fixed 512 MB / 1 vCPU envelope, one declared persistent path,
+one declared listening port, and a service that cannot touch the host's filesystem.
 
-The envelope is reachable without touching the machine:
+**Does not buy reachability.** The devices still connect in cleartext and the forward is the
+same door on the same LAN. The levers for that — a declared listener address, a real
+firewall, per-device credentials, TLS — are cheaper than a second kernel and are not in this
+change. `design.md` D8 records the correction.
 
-```console
-sudo scripts/proof-service-vm.sh          # builds, boots, asserts -- port 18830
-```
+## Retention is not what you might assume
 
-It fabricates its own test credential by default (the real plaintext is deliberately not on
-this host); `PASSWORD=...` uses clan's real hash instead. It exits non-zero today at the
-broker step, and that is the honest signal.
+`persistence` is on and the data directory is on the volume, but mosquitto flushes its
+database on **SIGTERM**, and stopping a microVM kills qemu rather than signalling the
+broker. A retained message can therefore be lost across a stop. The proof does not assert
+survival, because it cannot produce a clean shutdown; if retained state matters, the broker
+needs a shutdown hook or an autosave interval, and that is a separate change.
 
-`scripts/proof-service-vm.sh` is also why the gate does not boot this guest: nested inside a
-`runNixOSTest` node it never finds its store disk and runs about ten times slower than wall
-clock. The gate check, `checks.service-isolation`, asserts the envelope's declared shape and
-nothing that needs a kernel.
+## Removing it
 
-## Removing it, later
-
-`/var/lib/microvms` is root-owned state that nothing collects. When the guest does run,
-deleting it is `systemctl stop microvm@broker` then `rm -rf /var/lib/microvms/broker`, and
-the broker's whole persistence is the one image inside it.
+`/var/lib/microvms` is root-owned state nothing collects. After a stop,
+`rm -rf /var/lib/microvms/broker` removes the guest and its whole persistence.

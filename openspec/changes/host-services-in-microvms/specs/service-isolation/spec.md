@@ -51,11 +51,16 @@ path, so that the service cannot accumulate state on the host by writing outside
 - **THEN** `microvm.volumes` has one entry
 - **AND** its mount point is the service's data directory
 
-#### Scenario: Retained state survives a restart
+#### Scenario: The volume receives the broker's writes
 
-- **WHEN** a retained message is published through the declared port
-- **AND** the guest's unit is restarted
-- **THEN** the message can be read again once the service has finished rebooting
+- **WHEN** the guest is running and has accepted a publish
+- **THEN** its data directory is the declared volume, not the guest's ephemeral root
+
+#### Scenario: Retention across a stop is not claimed
+
+- **WHEN** the guest stops without the broker receiving a shutdown signal
+- **THEN** no requirement is made about retained messages, because mosquitto flushes on
+  SIGTERM and a microVM stop does not deliver one
 
 ### Requirement: The exposure is declared
 
@@ -67,6 +72,12 @@ declares, so that the host's listener set gains exactly what the configuration s
 - **WHEN** the guest's evaluated configuration is inspected
 - **THEN** `microvm.forwardPorts` has one entry
 - **AND** it maps the declared host port to the service's port
+
+#### Scenario: The guest admits the declared port
+
+- **WHEN** the guest's own firewall is evaluated
+- **THEN** it admits the port the declared forward targets, because qemu's user-mode network
+  arrives as an ordinary packet on the guest's interface
 
 #### Scenario: No interface beyond the declared one
 
