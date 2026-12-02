@@ -3,10 +3,18 @@
 ## Why
 
 `workstation` runs its long-lived services inside the host: the mosquitto broker and the
-Hermes backend share its kernel, its nix daemon and its resource budget, so a broker that
-leaks or a backend that forks takes the machine down with it. `docs/testing.md` records
-that both are "enabled by hand here and expected to leave" — and nothing yet says where
-they go. This change builds the destination.
+Hermes backend share its kernel and its resource budget, so a broker that leaks or a
+backend that forks takes the machine down with it. `docs/testing.md` records that both
+are "enabled by hand here and expected to leave" — and nothing said where they go. This
+change builds the destination and moves the first service into it.
+
+**What moving into a guest does not do.** The broker is cleartext MQTT on `tcp/1883`,
+reached by plant devices on the LAN, and this machine's firewall is inert on WSL. A guest
+changes none of that: the forward is the same door on the same network, so the exposure is
+identical and only the blast radius moves. A first draft of this proposal claimed
+otherwise; it was corrected after review, and the levers that would reduce *exposure* —
+a declared listener address, a real firewall, per-device credentials, TLS — are named in
+`design.md` D8 as cheaper work this change deliberately does not do.
 
 ## What Changes
 

@@ -16,6 +16,13 @@ in
   imports = [
     ../../modules/binary-cache.nix
     ../../modules/ci-runner.nix
+    # The broker, as a module rather than an inline block: modules/microvms/broker.nix
+    # imports the same file for the guest, so a move changes where it runs and not
+    # what it is.
+    (import ../../modules/mosquitto-broker.nix {
+      hashedPasswordFile =
+        config.clan.core.vars.generators.mosquitto-plant-monitor.files.plant-monitor-password-hash.path;
+    })
   ];
 
   networking = {
@@ -124,19 +131,6 @@ in
       ];
     };
 
-    mosquitto = {
-      enable = true;
-      listeners = [
-        {
-          port = 1883;
-          users.plant_monitor = {
-            hashedPasswordFile =
-              config.clan.core.vars.generators.mosquitto-plant-monitor.files.plant-monitor-password-hash.path;
-            acl = [ "readwrite plants/#" ];
-          };
-        }
-      ];
-    };
   };
 
   # --- luninet (docs/luninet.md) ------------------------------------------------
@@ -213,6 +207,7 @@ in
         }) config.services.mosquitto.listeners
       )
     );
+
   };
 
   # --- CI -------------------------------------------------------------------------

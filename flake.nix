@@ -69,6 +69,15 @@
     # `nix flake update luninet` is how a newly-registered peer reaches this machine.
     # Join procedure and blast radius: docs/luninet.md.
     luninet.url = "github:the-computer-club/luninet";
+
+    # Runs a service in a NixOS guest of its own (docs/services.md,
+    # openspec/specs/service-isolation/spec.md). It follows this flake's nixpkgs so the
+    # guest is built from the same package set as the host -- the consequence being
+    # that a nixpkgs bump moves both, and a guest rebuild is a host rebuild's cost.
+    microvm = {
+      url = "github:microvm-nix/microvm.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -91,6 +100,7 @@
         ./modules/flake/sandbox.nix
         ./modules/flake/sandbox-checks.nix
         ./modules/flake/vm-sandbox.nix
+        ./modules/flake/service-isolation-check.nix
       ];
 
       # One system, because one platform is targeted. A system must be declared here
@@ -130,6 +140,9 @@
           inherit (inputs) luninet;
           # The review gate, declared as an input so the lock pins the build.
           inherit (inputs) agentic-council;
+          # The hypervisor module: a machine's own imports cannot see `inputs`,
+          # so the tree arrives the same way every other input does.
+          inherit (inputs) microvm;
         };
       };
 
@@ -148,12 +161,14 @@
       "https://pre-commit-hooks.cachix.org/"
       "https://numtide.cachix.org"
       "https://cache.clan.lol"
+      "https://microvm.cachix.org"
     ];
     extra-trusted-public-keys = [
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "pre-commit-hooks.cachix.org-1:Pkk3Panw5AW24TOv6kz3PvLhlH8puAsJTBbOPmBo7Rc="
       "numtide.cachix.org-1:2ps1kLBUWjxIneOy1Ik6cQjb41X0iXVXeHigGmycPPE="
       "cache.clan.lol-1:3KztgSAB5R1M+Dz7vzkBGzXdodizbgLXGXKXlcQLA28="
+      "microvm.cachix.org-1:oXnBc6hRE3eX5rSYdRyMYXnfzcCxC7yKPTbZXALsqys="
     ];
   };
 }

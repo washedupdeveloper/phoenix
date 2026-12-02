@@ -105,3 +105,84 @@ Moving the broker proves the shape end to end: a guest, a volume, a port, a chec
 cleanup note. Moving the Hermes backend in the same change would double the guest modules
 before the first one is known to restart cleanly, and the backend carries credentials whose
 delivery into a guest is its own decision. One service, then re-read the result.
+
+## D8. The consultation, and what it changed
+
+A second model (`glm-5.3-flash`, listed at $0.13/$0.45 per million tokens — inside the
+owner's ceiling, a newer generation than the working model) was asked to attack this plan.
+Three of its points survived checking and moved the design:
+
+- **The premise was wrong.** A guest does not reduce who can reach `tcp/1883`: the plant
+  devices still connect in cleartext and the forward is the same door on the same LAN. It
+  relocates *blast radius*, never *exposure*. The proposal is rewritten accordingly, and the
+  exposure levers it named — a declared listener address, a real firewall, per-device
+  credentials, TLS — are recorded as the cheaper fix that this change does not make.
+- **User-mode networking is the least fragile shape here.** It claimed macvtap is unusable
+  under WSL's mirrored mode (a single MAC on the vSwitch). That mechanism is the model's and
+  is not measured here; what *is* measured below is that cloud-hypervisor rejects user-mode
+  interfaces outright, and that SLIRP binds the host port before the guest is up.
+- **The nested gate proves less than it looks.** Not LAN reachability, not the volume across
+  a host reboot, not the real `microvm@` update path. Those are now named as not-proven in
+  `docs/services.md` rather than assumed.
+
+Rejected from the critique: *"harden in place first, defer the guest."* It is right about
+risk — a bind address and a real firewall would reduce exposure more than a second kernel
+does — but this change exists to build the destination that `docs/testing.md` says these
+services leave for, and a capability with no first consumer is a demonstration. The cheaper
+levers are recorded in the proposal as available work, not quietly dropped.
+
+## D9. The service and its envelope are two files
+
+`modules/mosquitto-broker.nix` knows nothing about virtualisation;
+`modules/microvms/broker.nix` knows nothing about mosquitto beyond which module to import.
+
+This is forced, not stylistic. Measured: a module that sets `virtualisation.cores` cannot be
+imported by a microvm guest (`The option 'virtualisation.cores' does not exist`), and one
+that sets `microvm.mem` cannot be booted by the test driver. A single file can therefore only
+ever serve one harness — and `vm-sandbox/design.md` D3 exists precisely so nothing ships
+that a test cannot boot. Two files keep the *service* testable by either.
+
+## D10. The credential: `credentialFiles` fails, a share works
+
+Measured, in this change's own check, after a first implementation used
+`microvm.credentialFiles`:
+
+```text
+microvm@broker[646]: -fw_cfg name=opt/io.systemd.credentials/mosquitto-passwd,...:
+  can't load /run/broker-test/mosquitto-passwd: Permission denied
+```
+
+The `microvm@` unit runs as user `microvm` (`group = "kvm"` in the host module), so qemu
+cannot open the `0400 root:root` hash that clan materialises. The guest then exits 1 in a
+restart loop. `microvm-virtiofsd@` runs as root, so a read-only virtiofs share of the
+generator's *own directory* works — and the guest still never sees the rest of `/run/secrets`.
+
+This is the class of defect the check exists for: it would have shipped as a working
+evaluation and a dead service.
+
+## D11. Readiness is a publish, not an open port
+
+The first version of the check waited for `1883` to accept a connection and then published.
+SLIRP binds the host port when qemu starts, so the wait succeeded against a guest that was
+still booting, and the publish failed with `Keepalive exceeded`. Readiness is now a publish
+that completes, which is also the property the operator cares about.
+
+## D12. What the gate costs
+
+The check is a VM inside a VM: the outer node boots in ~11 s, the inner guest in ~8 s, and
+the whole derivation measured well under the gate's previous worst case (see `tasks.md`
+evidence for the exact figure). It is gated on `x86_64-linux` and needs `/dev/kvm`, like
+every `e2e-*` — and it is the only check in this repository that boots a hypervisor.
+
+## D13. What this does not prove
+
+Named because a green check invites assumptions:
+
+- **LAN reachability.** The test's network is its own bridge; nothing exercises WSL's
+  mirrored `eth0` or the Windows-side path.
+- **The volume across a host reboot.** The test restarts the guest, not the host. Whether
+  `/var/lib/microvms/broker/broker-state.img` survives a machine reboot is the operator's to
+  find out, and `docs/services.md` says to back it up stopped.
+- **The real `microvm@` update path.** The check starts and restarts the unit; it does not
+  run `nh os switch` over it.
+- **A hypervisor escape.** A guest is a smaller attack surface than the host, not a proof.

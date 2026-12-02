@@ -4,7 +4,7 @@
 
 ## Scope
 
-The suite tests **the system**: what it is, what it exposes, what it must never become. Two groups sit outside that and are named for it: `flake` (the flake's own wiring — the two package sets, the devshell, the output set) and `home` (the user's home-manager configuration, which is per-user rather than per-machine). Individual services are deliberately untested: a broker's port or a server's credential belongs to that service and moves with it into its own module and test. `mosquitto` and the Hermes backend are enabled by hand here and expected to leave, so they have no assertions.
+The suite tests **the system**: what it is, what it exposes, what it must never become. Two groups sit outside that and are named for it: `flake` (the flake's own wiring — the two package sets, the devshell, the output set) and `home` (the user's home-manager configuration, which is per-user rather than per-machine). Individual services are deliberately untested: a broker's port or a server's credential belongs to that service and moves with it into its own module and test. `mosquitto` and the Hermes backend were enabled by hand here and expected to leave, so they have no assertions in this suite. The broker has left: it runs in a guest of its own, and [`services.md`](./services.md) is its page.
 
 ## Three tiers
 
