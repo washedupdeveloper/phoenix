@@ -43,6 +43,7 @@ else
   PASSWORD=proof-$RANDOM-$RANDOM
   mkdir -p /run/broker-proof
   HASH=/run/broker-proof/mosquitto-passwd
+  FABRICATED=1
   rm -f "$HASH"
   # `-c` prompts twice on stdin; the password never reaches argv or the environment.
   printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | mosquitto_passwd -c "$HASH" plant_monitor
@@ -58,6 +59,9 @@ else
 fi
 
 # virtiofsd exits when its client disconnects, so both it and qemu are (re)started together.
+# `pkill -x qemu-system-x86_64` never matched anything: the kernel truncates comm to 15
+# characters and qemu retitles itself, so a survivor read `.qemu-system-x8` and kept its
+# forward open. Matching the name it actually carries is what works.
 stop_stack() {
   [ -n "${VM_PID:-}" ] && { kill "$VM_PID" 2>/dev/null || true; wait "$VM_PID" 2>/dev/null || true; }
   [ -n "${FS_PID:-}" ] && { kill "$FS_PID" 2>/dev/null || true; wait "$FS_PID" 2>/dev/null || true; }
@@ -72,7 +76,10 @@ stop_stack() {
     for _ in $(seq 1 60); do pgrep -f "hostfwd=tcp::${PORT}-" >/dev/null || break; sleep 0.5; done
   fi
   pkill -f "$STATE/supervisord.conf" 2>/dev/null || true
-  pkill -x virtiofsd 2>/dev/null || true
+  # The config lives in the store, so the state-dir pattern above does not reach this pair.
+  pkill -f virtiofsd-supervisord 2>/dev/null || true
+  pkill -f supervisord-event-handler 2>/dev/null || true
+  pkill -f '/bin/virtiofsd' 2>/dev/null || true
   # qemu is the process that owns the forward, so it is what must go for the port to close.
   pkill -f "hostfwd=tcp::${PORT}-" 2>/dev/null || true
   for _ in $(seq 1 20); do ss -ltn | grep -q ":${PORT} " || break; sleep 0.5; done
@@ -80,7 +87,14 @@ stop_stack() {
   VM_PID= FS_PID=
 }
 
-cleanup() { stop_stack; rm -rf "$STATE"; }
+cleanup() {
+  stop_stack
+  rm -rf "$STATE"
+  # The fabricated credential is a root-only file under /run; a run that dies before its
+  # last assertion would otherwise leave it behind. A caller-supplied PASSWORD is untouched.
+  [ -n "${FABRICATED:-}" ] && rm -rf "$(dirname "$HASH")"
+  return 0
+}
 trap cleanup EXIT INT TERM
 
 start_stack() {

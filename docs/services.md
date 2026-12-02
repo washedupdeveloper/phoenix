@@ -15,6 +15,9 @@ last step and it is a decision, not a task: it changes a service that is in use.
 sudo scripts/proof-service-vm.sh     # exit 0, six assertions
 ```
 
+It leaves nothing behind: no forward, no state directory, no fabricated credential. The
+guest and the share daemon come down on every exit path, including a failed assertion.
+
 ## The guest
 
 `modules/microvms/broker.nix`: 512 MB, one vCPU, an erofs store disk, one volume for
