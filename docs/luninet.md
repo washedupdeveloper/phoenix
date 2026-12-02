@@ -57,11 +57,9 @@ hub), `ping 172.29.83.1` (the DNS server, inside the routed range), and
 
 - **The mesh can reach this machine's services.** Not because a port is open — none is — but
   because the hub peer keeps a mapping alive so the owner's side can initiate. On this machine
-  that means `sshd` (key-only, so the boundary is the authorized-keys list) and the broker
-  (`mosquitto`, TCP 1883, cleartext MQTT behind one password, bound to every interface). If the
-  broker's exposure to club members is not acceptable: bind it to the LAN interface, or drop
-  `persistentKeepalive` and accept the reverse trade — their side then cannot initiate, and
-  their route to `172.29.83.15` becomes one-directional.
+  that means `sshd` (key-only, so the boundary is the authorized-keys list). If that is not
+  acceptable: drop `persistentKeepalive` and accept the reverse trade — their side then cannot
+  initiate, and their route to `172.29.83.15` becomes one-directional.
 - **`172.29.64.0/18` is routed to a peer you do not control.** Joining is a routing decision as
   much as a networking one: traffic to that range is carried by them, and `.luni` names are
   answered by their server.

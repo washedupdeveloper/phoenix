@@ -152,9 +152,3 @@ clan-core's option says `default = null`, `defaultText` "Name of the input. Defa
 doesn't provide clan-module with name 'base-system'.` `clan.nix` is right, clan-core's
 `defaultText` is wrong. Worth reporting upstream:
 [`recommendations.md`](./recommendations.md).
-
-## The mosquitto workaround
-
-`machines/workstation/configuration.nix` force-overrides the mosquitto description
-nix-topology derives: the extractor interpolates a listen address nixpkgs declares as
-`nullOr str`, an upstream bug. Why here, not in the broker: [ADR-0002](./adr/0002-topology-modelling.md).

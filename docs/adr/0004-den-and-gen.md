@@ -59,3 +59,30 @@ genuinely needed, that is the moment to revisit, not before.
 - Clan: an argument added to `clan.nix` must have a default, or the unit tests that
   import it standalone fail with `called without required argument`.
 - Clan: a resolved aspect does not see a machine's `specialArgs`; pass what it needs.
+
+## Amendment, 2026-12-02: re-verified at another fleet's pin, and the scope decision
+
+The reference fleet (sini/nix-config) is Den's author's own deployment, so its pinned
+revision is the strongest test of whether the three costs above are still real. At
+`denful/den@2527e4d234cc4b0a85cdf8de1d60a28a00c44d5e` — that repository's `flake.lock` on
+2026-12-01 — every call site is still present: `nix/lib/fx.nix:5`,
+`nix/lib/schema.nix:29`, `nix/flake-packages.nix:4`, and `systems = den.systems;` at
+`modules/outputs.nix:24`. The line numbers above are still accurate to within two.
+
+**One correction to the wording above.** The `fetchTarball` calls carry a `sha256`, read from
+a lock file *inside* Den (`nix/lib/fx.nix` reads `../../templates/ci/flake.lock`), and
+`nix/flake-packages.nix` pins a short rev in source. The content is therefore fixed-output
+and reproducible when the network is available. What breaks is narrower and still
+disqualifying: the hash lives outside the consumer's `flake.lock`, a cold evaluation needs
+the network, and `flake-packages.nix` pins outside any lock at all. "Not reproducible" was
+too strong; "outside the consumer's lock and not offline-evaluable" is accurate.
+
+**Decision taken from the same review.** Gen's scope idea — specificity, and an ambiguity
+that is an error rather than a coin flip — is now implemented natively in `lib/scope.nix`,
+with the module system still doing the merging. Importing `den` or any `gen-*` library
+remains refused, now with per-library grounds recorded in
+`openspec/changes/add-scope-resolution/design.md` D7 rather than one blanket sentence.
+
+**Rejected in that change:** Neron's `P*.I*` well-formedness. Clan's key is a product, not a
+path — `buildScopeKey { machineName = "jon"; }` returns `":::jon"` in clan's
+`lib/exports/exports.nix` — so a prefix requirement would reject a form clan uses.

@@ -1,0 +1,137 @@
+# Scope resolution over clan's four-part export key.
+#
+# A key is `service:instance:role:machine`, and the fields it fills are what it is
+# specific *about*. Specificity is that set, not its size: `a:b::` constrains the
+# service and instance axes and `::c:` constrains the role axis, so neither is
+# closer than the other even though one fills more fields. A key is closer than
+# another only when it constrains everything the other does and something more
+# (strict set inclusion). Two keys that constrain different axes are incomparable,
+# and a query they both answer is ambiguous -- not a coin flip.
+#
+# Clan can filter (`selectExports` takes a predicate) and it can look up an exact
+# key (`getExport`); neither decides between two matches. That decision is this
+# file. It is a *selection* among candidates, not a replacement for
+# `selectExports`, which returns the whole matching set.
+#
+# Deliberately not Den/Gen. Den's `nix/lib/fx.nix`, `nix/lib/schema.nix` and
+# `nix/flake-packages.nix` call `builtins.fetchTarball`, so importing it keeps code
+# outside `flake.lock` and needs the network to evaluate; `modules/outputs.nix` sets
+# `systems = den.systems`, re-opening the platform contract this repository closed.
+# Both statements are about importing Den, which is the only way Gen arrives; they
+# are not per-library claims. See docs/adr/0004.
+#
+# Neron's `P*.I*` well-formedness is not implemented: clan's key is a product, not a
+# path. `buildScopeKey { machineName = "jon"; }` is documented in clan's
+# `lib/exports/exports.nix` and returns `":::jon"`, so a gap is meaningful and a
+# prefix requirement would reject a form clan uses.
+{ lib }:
+let
+  fields = [
+    "service"
+    "instance"
+    "role"
+    "machine"
+  ];
+
+  field =
+    scope: name:
+    let
+      v = scope.${name} or "";
+    in
+    if v == null then "" else v;
+
+  isFilled = v: v != "";
+
+  normalise = scope: lib.genAttrs fields (field scope);
+
+  join = scope: lib.concatMapStringsSep ":" (field scope) fields;
+
+  split =
+    key:
+    let
+      parts = lib.splitString ":" key;
+    in
+    if lib.length parts != 4 then
+      throw "scope: '${key}' is not a four-part key (service:instance:role:machine)"
+    else
+      lib.listToAttrs (lib.zipListsWith (name: value: { inherit name value; }) fields parts);
+
+  # The axes a key constrains. Specificity lives here, not in the count below.
+  filledFields = key: lib.filter (name: isFilled (field (split key) name)) fields;
+
+  # A display convenience, and nothing else: two keys with different counts can be
+  # incomparable, so this must never be used to rank one against the other.
+  rank = key: lib.length (filledFields key);
+
+  # A key matches when every axis it constrains equals the target's. An axis the key
+  # leaves empty is a wildcard. `null` in a *target* means unconstrained; a key's
+  # fields come from a string, so they are never null.
+  matches =
+    key: target:
+    let
+      k = split key;
+      t = normalise target;
+    in
+    lib.all (name: !(isFilled (field k name)) || field k name == t.${name}) fields;
+
+  # Every matching entry, in attribute order (which carries no meaning).
+  candidates =
+    { entries, target }:
+    lib.mapAttrsToList (key: value: {
+      inherit key value;
+      rank = rank key;
+    }) (lib.filterAttrs (key: _: matches key target) entries);
+
+  # Strict set inclusion: `a` is closer than `b` when it constrains every axis `b`
+  # does and at least one more.
+  dominates =
+    a: b:
+    let
+      fa = filledFields a;
+      fb = filledFields b;
+    in
+    lib.all (name: lib.elem name fa) fb && fa != fb;
+
+  # The candidates no other candidate dominates. More than one is a genuine
+  # ambiguity: they constrain different axes and neither is closer.
+  maximal =
+    { entries, target }:
+    let
+      all = candidates { inherit entries target; };
+    in
+    lib.filter (c: !(lib.any (d: dominates d.key c.key) all)) all;
+
+  resolve =
+    {
+      entries,
+      target,
+      what ? "scope",
+    }:
+    let
+      all = candidates { inherit entries target; };
+      top = maximal { inherit entries target; };
+    in
+    if all == [ ] then
+      throw "${what}: no entry matches '${join target}'"
+    else if lib.length top > 1 then
+      throw "${what}: ambiguous — ${
+        lib.concatMapStringsSep " and " (c: "'${c.key}'") top
+      } constrain different axes and none is closer for '${join target}'"
+    else
+      (lib.head top).value;
+in
+{
+  inherit
+    candidates
+    dominates
+    fields
+    filledFields
+    join
+    matches
+    maximal
+    normalise
+    rank
+    resolve
+    split
+    ;
+}

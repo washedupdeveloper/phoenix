@@ -46,6 +46,7 @@ and the two environment requirements the VM tests depend on.
 | `modules/home/` | per-user | home-manager modules |
 | `machines/<name>/` | per-machine | that machine's NixOS configuration |
 | `topology.nix` | — | the physical model for nix-topology |
+| `lib/` | — | pure functions with no module system: `scope.nix`, the resolution lattice |
 | `tests/` | per-system | test definitions, imported by `modules/flake/tests.nix` |
 
 The axis is the point. `modules/flake/` is instantiated **once per system** and

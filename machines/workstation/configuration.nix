@@ -16,13 +16,6 @@ in
   imports = [
     ../../modules/binary-cache.nix
     ../../modules/ci-runner.nix
-    # The broker, as a module rather than an inline block: modules/microvms/broker.nix
-    # imports the same file for the guest, so a move changes where it runs and not
-    # what it is.
-    (import ../../modules/mosquitto-broker.nix {
-      hashedPasswordFile =
-        config.clan.core.vars.generators.mosquitto-plant-monitor.files.plant-monitor-password-hash.path;
-    })
   ];
 
   networking = {
@@ -63,34 +56,6 @@ in
       '';
     };
 
-    # The broker credential lives in the clan vars store: this generator mints it and
-    # only the hash is deployed. Plaintext for the device:
-    #   clan vars get workstation mosquitto-plant-monitor/plant-monitor-password
-    mosquitto-plant-monitor = {
-      files.plant-monitor-password.deploy = false;
-      files.plant-monitor-password-hash.neededFor = "services";
-
-      runtimeInputs = [
-        pkgs.coreutils
-        pkgs.mosquitto
-        pkgs.xkcdpass
-      ];
-
-      script = ''
-        # `-U` hashes a plaintext `user:password` file in place. The `-b` form
-        # would put the secret in argv instead, where /proc/<pid>/cmdline stays
-        # world-readable for the life of the process. The plaintext file is built
-        # by redirection, so it never becomes an argument either. `umask` comes
-        # first so that file is 0600 for the moment it exists.
-        umask 077
-        xkcdpass --numwords 6 --delimiter - --count 1 | tr -d "\n" > "$out"/plant-monitor-password
-        { printf 'plant_monitor:'; cat "$out"/plant-monitor-password; printf '\n'; } > "$out"/plant-monitor-passwd
-        mosquitto_passwd -U "$out"/plant-monitor-passwd
-        cut -d: -f2 "$out"/plant-monitor-passwd > "$out"/plant-monitor-password-hash
-        rm "$out"/plant-monitor-passwd
-      '';
-    };
-
     # The CI runner's token: asked for rather than written down, because a
     # registration token is minted by GitHub. `persist` keeps the answer as the secret
     # var `token`, which is what makes `--regenerate` a usable recovery path for a
@@ -108,11 +73,6 @@ in
     };
   };
 
-  # Inert on WSL: nixos-wsl disables the firewall, so every listener (:22, :1883) is
-  # open to whatever the host reaches, and MQTT is cleartext -- the password bounds a
-  # guesser, not a passive listener. Written as an eth0 rule so forcing the unit on
-  # (`systemd.services.firewall.enable = lib.mkForce true;`) is already correct.
-  networking.firewall.interfaces.eth0.allowedTCPPorts = [ 1883 ];
   services = {
     # `prunePaths` replaces the nixpkgs default rather than extending it, so the
     # default entries are restated here. /mnt holds the host's 9p volumes.
@@ -195,18 +155,6 @@ in
       type = "ethernet";
       gateways = [ "192.168.68.1" ];
     };
-
-    # The extractor reads `l.address or "[::]"`, which falls back only when the
-    # attribute is ABSENT; nixpkgs defaults it to null, which interpolates and breaks
-    # evaluation (docs/adr/0002). `mkForce` keeps `name`, `icon` and `id` from it.
-    services.mosquitto.details = lib.mkForce (
-      lib.listToAttrs (
-        lib.imap0 (i: l: {
-          name = "listen[${toString i}]";
-          value.text = "${if l.address == null then "[::]" else l.address}:${toString l.port}";
-        }) config.services.mosquitto.listeners
-      )
-    );
 
   };
 

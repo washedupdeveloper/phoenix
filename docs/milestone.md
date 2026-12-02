@@ -38,7 +38,7 @@ preference to re-litigate:
   because the e2e tier needs `/dev/kvm` and GitHub-hosted runners do not have it. Pull
   requests with that job required before merge.
 - **A service that needs a secret becomes a clan service with its own vars generator**,
-  declared per machine. `mosquitto` is the first one that has to move.
+  declared per machine.
 - **Disk encryption is an open decision, not a settled one.** It is deliberately absent
   from the first install, and the deferred entry below carries the consequence it leaves
   behind and the shape it will take when the owner decides. Nothing here should be read as
@@ -160,11 +160,9 @@ of this infrastructure. Restoring it is `docs/platform-scope.md`, not a plan kep
 
 ### 6. Services become clan services
 
-- `mosquitto` first, and it keeps running on `workstation`: the instance declares where it
-  runs and its password becomes a generator's file instead of a hand-run command. The two
-  places that move with it are the hand-enabled block in the machine's configuration and
-  the topology `details` override that
-  [ADR-0002](./adr/0002-topology-modelling.md) decision D records.
+- A service that needs a secret declares it as a generator, and only the hash is deployed.
+  A service with its own lifecycle moves to its own flake and arrives as an input, so this
+  repository keeps the machine and not the service.
 - Every later service follows the same shape. That rule is what keeps `vars/` and the
   generators from drifting apart, which is the failure the vars store's secrets exist to
   prevent.

@@ -1,45 +1,54 @@
 # Aspects: modules that do not know which machine they run on.
 #
-# An aspect is a function from what a machine knows about itself to a NixOS module.
-# Resolved, it is an ordinary module, so it travels through Clan's existing
-# `extraModules` seam (clan.nix) like any other module -- nothing in clan-core
-# changes, and there is no second way to reach a machine.
+# An aspect is named and declared per scope. The scope is a clan export key used on
+# its machine axis: for each aspect, the collector resolves the most specific entry
+# that matches the machine being evaluated. One clan instance therefore carries every
+# machine's variant, and a machine-specific aspect needs no second instance.
 #
-# Deliberately not Den: importing `den.flakeModules.default` made `nix eval` call
-# `builtins.fetchTarball` (den's nix/lib/fx.nix, nix/lib/schema.nix), so a locked
-# flake would fetch code outside its lock; it also sets `systems = den.systems`,
-# re-enabling eight platforms this repository closed. See docs/adr/0004.
-#
-# Parametric on purpose: an aspect resolved here does NOT see a Clan machine's
-# `specialArgs` (measured -- `username` is not in scope), so anything
-# machine-specific is passed in rather than inherited.
+# Resolution and its ranking live in `lib/scope.nix`; why this is not Den's aspect
+# model is ADR-0004. The collector is a module whose only input is the machine's own
+# `networking.hostName` -- measured: the machine evaluation carries no
+# `machineName`/`machine` specialArg, so anything else would need a change to
+# clan-core.
+{ lib }:
 let
-  aspects = {
-    nix-housekeeping = { flake }: {
-      nix.gc.automatic = false;
-      programs.nix-ld.enable = true;
-      programs.nh = {
-        enable = true;
-        clean.enable = true;
-        clean.extraArgs = "--keep-since 7d --keep 4";
-        inherit flake;
+  scope = import ../lib/scope.nix { inherit lib; };
+
+  # aspect name -> scope key -> context -> NixOS module
+  registry = {
+    nix-housekeeping = {
+      ":::" = { flake }: {
+        nix.gc.automatic = false;
+        programs.nix-ld.enable = true;
+        programs.nh = {
+          enable = true;
+          clean.enable = true;
+          clean.extraArgs = "--keep-since 7d --keep 4";
+          inherit flake;
+        };
       };
     };
   };
 in
-aspects
-// {
-  # Resolve one aspect and refuse an empty result.
-  #
-  # A module that defines nothing is still valid Nix: it evaluates, the machine
-  # builds, and the aspect silently contributes nothing. That is how a missing
-  # class key went unnoticed -- `programs.nh.enable` stayed false with no error
-  # anywhere. Naming the aspect in the message is the whole point; without it the
-  # failure has no symptom.
-  resolve =
-    name: args:
+{
+  inherit registry;
+
+  # The module clan imports for every machine. `mkMerge` of plain modules, never
+  # `mkForce`: forcing a list discards what other modules contributed.
+  collectorFor =
+    { flake }:
+    { config, ... }:
     let
-      module = (builtins.getAttr name aspects) args;
+      machine = config.networking.hostName;
+      selected = lib.concatLists (
+        lib.mapAttrsToList (name: entries: [
+          (scope.resolve {
+            inherit entries;
+            target = { inherit machine; };
+            what = "aspect '${name}' for machine '${machine}'";
+          })
+        ]) registry
+      );
     in
-    if module == { } then throw "aspect '${name}' resolved to an empty module" else module;
+    lib.mkMerge (map (aspect: aspect { inherit flake; }) selected);
 }

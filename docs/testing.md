@@ -4,7 +4,7 @@
 
 ## Scope
 
-The suite tests **the system**: what it is, what it exposes, what it must never become. Two groups sit outside that and are named for it: `flake` (the flake's own wiring — the two package sets, the devshell, the output set) and `home` (the user's home-manager configuration, which is per-user rather than per-machine). Individual services are deliberately untested: a broker's port or a server's credential belongs to that service and moves with it into its own module and test. `mosquitto` and the Hermes backend were enabled by hand here and expected to leave, so they have no assertions in this suite. The broker has left: it runs in a guest of its own, and [`services.md`](./services.md) is its page.
+The suite tests **the system**: what it is, what it exposes, what it must never become. Two groups sit outside that and are named for it: `flake` (the flake's own wiring — the two package sets, the devshell, the output set) and `home` (the user's home-manager configuration, which is per-user rather than per-machine). Individual services are deliberately untested: a broker's port or a server's credential belongs to that service and moves with it into its own module and test. The Hermes backend was enabled by hand here and is expected to leave, so it has no assertions in this suite.
 
 ## Three tiers
 
@@ -26,11 +26,11 @@ Which command proves what follows from it: `nix flake check` builds the checks o
 
 | Group | What it pins |
 | --- | --- |
-| `system` (6) | state version, host name, timezone, locale, keymap, host platform, and that every machine runs on a declared system |
+| `system` (7) | state version, host name, timezone, locale, keymap, host platform, and that every machine runs on a declared system |
 | `ports` (4) | the declared exposure set is exactly `tcp/22` and `udp/5353`, the sshd listener and its firewall rule agree, and sshd is the only bare TCP port |
 | `security` (8) | key-only SSH, root passwords prohibited, every password hash vars-backed, no empty passwords, `mutableUsers` off, sudo wheel-only and passwordless, no insecure packages permitted |
 | `integrity` (3) | no nixpkgs assertion fails, no nixpkgs warning is emitted, the firewall is declared on |
-| `structure` (4) | every machine declares its guest relationship, appears in the topology, and references only defined networks; every mosquitto listener renders an address, `[::]` included — the extractor interpolates a `nullOr str` default and dies on it, so the value is asserted rather than left to the evaluator |
+| `structure` (4) | every machine declares its guest relationship, appears in the topology, and references only defined networks |
 | `clan` (8) | deployability — see below |
 | `flake` (10) | the flake's own wiring — see below |
 | `home` (13) | the user's home-manager configuration — see below |

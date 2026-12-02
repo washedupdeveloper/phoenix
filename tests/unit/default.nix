@@ -86,22 +86,17 @@ let
   # discovery; the same numbers are commented on the tests that use them.
   myceliumTcpPorts = [ 9651 ];
 
+  # The scope lattice is a pure library, so its group imports it directly. The
+  # registry is imported for the same reason: a test that read the collector would
+  # need a machine, and ranking is what this group is about.
+  scopeLib = import ../../lib/scope.nix { inherit lib; };
+  aspectRegistry = (import ../../modules/aspects.nix { inherit lib; }).registry;
+
   # --------------------------------------------------------------------------
   # clan deployability helpers
   # --------------------------------------------------------------------------
   deployableMachines = builtins.attrNames (clanInternals.machines.${builtins.head systems} or { });
 
-  # Every machine that enables mosquitto, with the service nix-topology renders for
-  # it -- read from the evaluated topology so the assertion sees what the diagram
-  # sees, not what the machine config says.
-  mosquitto = lib.concatMap (
-    m:
-    lib.optional (m.config.services.mosquitto.enable or false) {
-      inherit (m) name;
-      listeners = m.config.services.mosquitto.listeners or [ ];
-      rendered = m.config.topology.nodes.${m.name}.services.mosquitto or { };
-    }
-  ) named;
 in
 {
   # --------------------------------------------------------------------------
@@ -148,6 +143,172 @@ in
     test_every_machine_carries_a_normal_user = {
       expr = lib.all (m: (m.config.users.users.nixolotl or { }).isNormalUser or false) named;
       expected = true;
+    };
+  };
+  # --------------------------------------------------------------------------
+  # The scope lattice: a pure function, so every case is an expr.
+  # --------------------------------------------------------------------------
+  scope = {
+    test_the_closer_scope_wins = {
+      expr = scopeLib.resolve {
+        entries = {
+          ":::" = "global";
+          ":::workstation" = "specific";
+        };
+        target = {
+          machine = "workstation";
+        };
+      };
+      expected = "specific";
+    };
+
+    test_a_wildcard_matches_any_value = {
+      expr = scopeLib.matches ":::" { machine = "workstation"; };
+      expected = true;
+    };
+
+    test_a_machine_entry_does_not_match_another_machine = {
+      expr = scopeLib.matches ":::laptop" { machine = "workstation"; };
+      expected = false;
+    };
+
+    # Two keys filling the same number of DIFFERENT fields are incomparable -- the
+    # lattice diamond. Picking one by attribute order would change with a rename.
+    test_an_incomparable_pair_is_refused = {
+      expr =
+        (builtins.tryEval (
+          scopeLib.resolve {
+            entries = {
+              "a:i::m" = "point";
+              "a:i:r:" = "role";
+            };
+            target = {
+              service = "a";
+              instance = "i";
+              role = "r";
+              machine = "m";
+            };
+          }
+        )).success;
+      expected = false;
+    };
+
+    test_the_incomparable_pair_is_both_candidates = {
+      expr = lib.length (
+        scopeLib.candidates {
+          entries = {
+            "a:i::m" = 1;
+            "a:i:r:" = 2;
+          };
+          target = {
+            service = "a";
+            instance = "i";
+            role = "r";
+            machine = "m";
+          };
+        }
+      );
+      expected = 2;
+    };
+
+    # Cardinality is not specificity. `a:b::` constrains two axes and `::c:` one,
+    # but they constrain *different* axes, so neither is closer: the count must not
+    # decide it. (Found by review, not by the first suite: every first-pass case had
+    # equal counts, which is the one shape where counting happens to agree.)
+    test_cardinality_is_not_specificity = {
+      expr =
+        (builtins.tryEval (
+          scopeLib.resolve {
+            entries = {
+              "a:b::" = "two axes";
+              "::c:" = "one axis";
+            };
+            target = {
+              service = "a";
+              instance = "b";
+              role = "c";
+              machine = "m";
+            };
+          }
+        )).success;
+      expected = false;
+    };
+
+    test_the_cardinality_pair_is_both_maximal = {
+      expr = lib.length (
+        scopeLib.maximal {
+          entries = {
+            "a:b::" = 1;
+            "::c:" = 2;
+          };
+          target = {
+            service = "a";
+            instance = "b";
+            role = "c";
+            machine = "m";
+          };
+        }
+      );
+      expected = 2;
+    };
+
+    # ... and a nested pair still resolves, because one fills a superset.
+    test_a_nested_scope_wins_on_the_full_target = {
+      expr = scopeLib.resolve {
+        entries = {
+          "a:::" = "service";
+          "a:i:r:m" = "point";
+        };
+        target = {
+          service = "a";
+          instance = "i";
+          role = "r";
+          machine = "m";
+        };
+      };
+      expected = "point";
+    };
+
+    test_no_match_is_refused = {
+      expr =
+        (builtins.tryEval (
+          scopeLib.resolve {
+            entries = {
+              ":::laptop" = 1;
+            };
+            target = {
+              machine = "workstation";
+            };
+          }
+        )).success;
+      expected = false;
+    };
+
+    # Demand-driven: the losing entry is a thunk and must never be forced.
+    test_resolution_does_not_force_the_entry_it_does_not_choose = {
+      expr = scopeLib.resolve {
+        entries = {
+          ":::" = throw "the wildcard was forced";
+          ":::workstation" = "ok";
+        };
+        target = {
+          machine = "workstation";
+        };
+      };
+      expected = "ok";
+    };
+
+    # The wiring: the aspect reaches the machine through the registry, not through
+    # a list resolved at flake level. Both settings come from `nix-housekeeping`.
+    test_every_machine_gets_the_housekeeping_aspect = {
+      expr = lib.all (m: m.config.programs.nh.enable && !m.config.nix.gc.automatic) named;
+      expected = true;
+    };
+
+    # An aspect with no global entry would apply to nothing and say nothing.
+    test_the_registry_has_a_global_entry_for_every_aspect = {
+      expr = lib.filter (n: !(aspectRegistry.${n} ? ":::")) (builtins.attrNames aspectRegistry);
+      expected = [ ];
     };
   };
 
@@ -339,32 +500,6 @@ in
 
     test_every_machine_appears_in_the_topology = {
       expr = lib.subtractLists (lib.attrNames topology.nodes) (lib.map (m: m.name) named);
-      expected = [ ];
-    };
-
-    # nix-topology's mosquitto extractor interpolates `l.address`, which nixpkgs
-    # declares `nullOr str` defaulting to null, so a listener that sets no address
-    # kills the whole topology evaluation ("cannot coerce null to a string", measured).
-    # The machine overrides `details` with a null-safe derivation of the *same* shape.
-    #
-    # The expected value is the contract, not a copy of the implementation: a listener
-    # with no address listens on all interfaces, which the diagram is meant to show as
-    # `[::]`. `toString null` would give `:1883`, and the first workaround hardcoded
-    # `1883` -- both fail here, which is why this is not merely an eval guard.
-    test_mosquitto_listeners_render_without_a_null_address = {
-      expr = lib.concatMap (
-        s:
-        let
-          expected = map (
-            l: "${if l.address == null then "[::]" else l.address}:${toString l.port}"
-          ) s.listeners;
-          actual = map (d: d.text) (lib.attrValues (s.rendered.details or { }));
-        in
-        lib.optional (actual != expected) {
-          inherit (s) name;
-          inherit actual expected;
-        }
-      ) mosquitto;
       expected = [ ];
     };
   };
