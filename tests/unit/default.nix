@@ -90,6 +90,7 @@ let
   # registry is imported for the same reason: a test that read the collector would
   # need a machine, and ranking is what this group is about.
   scopeLib = import ../../lib/scope.nix { inherit lib; };
+  aspectsLib = import ../../modules/aspects.nix { inherit lib; };
   aspectRegistry = (import ../../modules/aspects.nix { inherit lib; }).registry;
 
   # --------------------------------------------------------------------------
@@ -345,6 +346,30 @@ in
     };
   };
 
+  aspects = {
+    # The limitation is a refusal, not a comment: a key that fills the machine axis would
+    # recurse the collector, so it is named instead (docs/adr/0005).
+    test_a_machine_scoped_key_is_refused = {
+      expr = aspectsLib.machineScopedKeys {
+        probe = {
+          ":::" = 1;
+          ":::workstation" = 2;
+        };
+      };
+      expected = [ ":::workstation" ];
+    };
+
+    test_a_global_only_registry_is_accepted = {
+      expr = aspectsLib.machineScopedKeys {
+        probe = {
+          ":::" = 1;
+          "a:::" = 2;
+          "a:b::" = 3;
+        };
+      };
+      expected = [ ];
+    };
+  };
   # --------------------------------------------------------------------------
   # What the system exposes: the "and nothing else" half of the suite.
   # --------------------------------------------------------------------------

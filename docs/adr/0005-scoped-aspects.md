@@ -47,3 +47,30 @@ reason.
   the only working way to scope an aspect, which is what `selectExports` already gives.
 - `lib/scope.nix` keeps its eager-refusing error for the case it can see, and a test
   records the case it cannot. A resolver that cannot read an axis cannot judge it.
+
+## Addendum, 2026-12-03: the three candidate seams, measured
+
+The decision above was taken on two shapes. Both remaining candidates were then tested
+rather than argued, and each is closed by a measurement:
+
+| Candidate | Measurement | Result |
+| --- | --- | --- |
+| A `specialArgs` entry carrying the machine name | `_module.args` on `workstation` contains `baseModules`, `diskoLib`, `extendModules`, `extraModules`, `imagePkgs`, `moduleType`, `modules`, `noUserModules`, `pkgs`, `utils` — and no string equal to the machine name | clan provides no machine-name specialArg, and a module argument set by a sibling is inside the same fixpoint (already measured) |
+| An inventory value read without `config` | `options.clan` exposes `core`, `deployment`, `inventory`, `meta`, `networking` — `inventory` is a *config option*, so reading it is the cycle | closed |
+| One variant instance via `selectExports` | `selectExports (scope: …)` filters by scope and returns the matching set; it is a pure function over an already-built registry and needs no machine identity inside the module system | **works** — a second clan instance per machine variant, which re-implements tags and is the fallback the archived change named |
+
+Two facts from the same run shape the decision. `config.clan.core.settings.machine.name`
+*does* equal `"workstation"`, so a machine name is present in config — it is simply
+unreadable from a collector whose definitions are forced first. And `modules/ci-runner.nix`
+reads `config.networking.hostName` in an option *default*, which is legal because a default
+is evaluated on demand; the cycle is specific to producing a module's definitions.
+
+**Consequence for the code.** `modules/aspects.nix` now refuses a machine-scoped key with
+`lib.throwIf` and a message naming the key, so the limitation is enforced rather than
+described, and `checks.x86_64-linux.aspects` proves the refusal. The header comment no longer
+claims the registry carries every machine's variant.
+
+**What would re-open this.** A `specialArgs` entry, or a module argument, supplied outside the
+module list by the code that builds `nixosConfigurations` — clan-core's seam, not this
+repository's. Until then the honest statement is: aspects are global, and a machine variant
+is a second instance.

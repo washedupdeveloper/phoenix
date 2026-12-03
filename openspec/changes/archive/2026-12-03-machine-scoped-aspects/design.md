@@ -81,3 +81,22 @@ limitation with a falsifier is a decision; an undocumented one is a bug.
   documented and pinned by `test_a_wildcard_only_registry_answers_a_null_target`.
 - The collector's delivery seam: `extraModules`, never a new one (ADR-0004).
 - `mkForce`: never. Forcing a list discards other modules' contributions.
+
+## Outcome, 2026-12-03: measured, and none of the three survives for per-machine aspects
+
+| Candidate | Measurement | Result |
+| --- | --- | --- |
+| D3 inventory value | `options.clan` exposes `core`, `deployment`, `inventory`, `meta`, `networking` | `inventory` is a config option: reading it is the same cycle |
+| D4 specialArg / per-machine `extraModules` | `_module.args` = `baseModules, diskoLib, extendModules, extraModules, imagePkgs, moduleType, modules, noUserModules, pkgs, utils`; no string equals `workstation` | no machine name is threaded; a sibling's `_module.args` cycles (measured earlier) |
+| D5 variant instance | `selectExports (scope: …)` filters an already-built registry by parsed scope | works, and delivers variants rather than per-machine aspects |
+
+Two facts from the same run decided the wording. `config.clan.core.settings.machine.name`
+equals `"workstation"`, so the name *is* in config and simply cannot be read from a collector
+whose definitions are forced first. And `modules/ci-runner.nix` reads
+`config.networking.hostName` inside an option *default* without recursing, which pins the
+cause: the cycle is producing a module's definitions, not reading a value.
+
+**Decision taken, as pre-registered in D6.** Aspects are global-only; the registry refuses a
+machine-scoped key by name; a machine variant is a second instance. The header comment that
+claimed one instance "carries every machine's variant" is corrected, because it was never
+true.

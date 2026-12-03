@@ -1,18 +1,30 @@
 # Aspects: modules that do not know which machine they run on.
 #
-# An aspect is named and declared per scope. The scope is a clan export key used on
-# its machine axis: for each aspect, the collector resolves the most specific entry
-# that matches the machine being evaluated. One clan instance therefore carries every
-# machine's variant, and a machine-specific aspect needs no second instance.
+# Each aspect is a name mapped to scope keys. The collector resolves the most specific
+# entry that matches the machine being evaluated and merges the result.
 #
-# Resolution and its ranking live in `lib/scope.nix`; why this is not Den's aspect
-# model is ADR-0004. The collector is a module whose only input is the machine's own
-# `networking.hostName` -- measured: the machine evaluation carries no
-# `machineName`/`machine` specialArg, so anything else would need a change to
-# clan-core.
+# **The registry is global-only, and that is forced, not chosen.** A machine-scoped key
+# (`":::workstation"`) cannot be delivered: the collector's definitions are forced while
+# `config` is being assembled — the submodule type-check reaches them first — so reading
+# the machine name from `config.networking.hostName` recurses, and so does every route to
+# a name that is not a `specialArgs` entry (measured: `mkMerge` selection, `mkIf` guards,
+# and `_module.args` all cycle; clan provides no machine-name specialArg). See
+# docs/adr/0005-scoped-aspects.md. A machine-scoped key is therefore refused by name at
+# evaluation instead of surfacing as an infinite recursion.
+#
+# Resolution and its ranking live in `lib/scope.nix`; why this is not Den's aspect model
+# is ADR-0004.
 { lib }:
 let
   scope = import ../lib/scope.nix { inherit lib; };
+
+  # Keys that would ask the collector for a machine name it cannot read. Pure, so the
+  # suite can prove the refusal without an invalid registry in the tree.
+  machineScopedKeys =
+    reg:
+    lib.concatMap (
+      entries: lib.filter (key: (scope.split key).machine != "") (builtins.attrNames entries)
+    ) (builtins.attrValues reg);
 
   # aspect name -> scope key -> context -> NixOS module
   registry = {
@@ -30,25 +42,27 @@ let
     };
   };
 in
-{
-  inherit registry;
+lib.throwIf (machineScopedKeys registry != [ ])
+  "aspects: a machine-scoped key is not supported (${lib.concatStringsSep ", " (machineScopedKeys registry)}); the collector cannot read the machine name before config exists — see docs/adr/0005-scoped-aspects.md"
+  {
+    inherit registry machineScopedKeys;
 
-  # The module clan imports for every machine. `mkMerge` of plain modules, never
-  # `mkForce`: forcing a list discards what other modules contributed.
-  collectorFor =
-    { flake }:
-    { config, ... }:
-    let
-      machine = config.networking.hostName;
-      selected = lib.concatLists (
-        lib.mapAttrsToList (name: entries: [
-          (scope.resolve {
-            inherit entries;
-            target = { inherit machine; };
-            what = "aspect '${name}' for machine '${machine}'";
-          })
-        ]) registry
-      );
-    in
-    lib.mkMerge (map (aspect: aspect { inherit flake; }) selected);
-}
+    # The module clan imports for every machine. `mkMerge` of plain modules, never
+    # `mkForce`: forcing a list discards what other modules contributed.
+    collectorFor =
+      { flake }:
+      { config, ... }:
+      let
+        machine = config.networking.hostName;
+        selected = lib.concatLists (
+          lib.mapAttrsToList (name: entries: [
+            (scope.resolve {
+              inherit entries;
+              target = { inherit machine; };
+              what = "aspect '${name}' for machine '${machine}'";
+            })
+          ]) registry
+        );
+      in
+      lib.mkMerge (map (aspect: aspect { inherit flake; }) selected);
+  }
