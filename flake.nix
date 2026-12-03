@@ -109,23 +109,16 @@
 
       clan = {
         imports = [
-          (import ./clan.nix {
-            inherit inputs;
-            # The registry, not a resolved list: the collector resolves the most
-            # specific entry per machine inside the machine eval. `self.outPath`
-            # rather than a checkout path, which is wrong in a store build.
-            aspects = [
-              ((import ./modules/aspects.nix { inherit (inputs.nixpkgs) lib; }).collectorFor {
-                flake = self.outPath;
-              })
-            ];
-          })
+          (import ./clan.nix { inherit inputs; })
         ];
         specialArgs = {
           # Global, not per machine: one account exists, every machine carries it, and
           # `base-system` plus the home-manager importer both read it. A per-machine
           # `machines.<name>._module.args.username` would be a second home for one fact
           # -- and one more line to write when a machine is added.
+          # The flake's own store path: `programs.nh.flake` pins the generation, and a
+          # checkout path would be wrong in a store build.
+          flakePath = self.outPath;
           username = "nixolotl";
           homeManagerModule = inputs.home-manager.nixosModules.home-manager;
           nixosWslModule = inputs.nixos-wsl.nixosModules.default;

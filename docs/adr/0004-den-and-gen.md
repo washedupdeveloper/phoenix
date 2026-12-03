@@ -81,7 +81,7 @@ too strong; "outside the consumer's lock and not offline-evaluable" is accurate.
 that is an error rather than a coin flip — is now implemented natively in `lib/scope.nix`,
 with the module system still doing the merging. Importing `den` or any `gen-*` library
 remains refused, now with per-library grounds recorded in
-`openspec/changes/add-scope-resolution/design.md` D7 rather than one blanket sentence.
+`openspec/changes/archive/2026-12-02-add-scope-resolution/design.md` D7 rather than one blanket sentence.
 
 **Rejected in that change:** Neron's `P*.I*` well-formedness. Clan's key is a product, not a
 path — `buildScopeKey { machineName = "jon"; }` returns `":::jon"` in clan's

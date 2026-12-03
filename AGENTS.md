@@ -46,10 +46,12 @@ and the two environment requirements the VM tests depend on.
 | `modules/home/` | per-user | home-manager modules |
 | `machines/<name>/` | per-machine | that machine's NixOS configuration |
 | `topology.nix` | — | the physical model for nix-topology |
-| `lib/` | — | pure functions with no module system: `scope.nix`, the resolution lattice |
 | `tests/` | per-system | test definitions, imported by `modules/flake/tests.nix` |
 
-The axis is the point. `modules/flake/` is instantiated **once per system** and
+The axis is the point, and it is the whole of the scope model: a setting goes where its
+audience is. Fleet-wide is `modules/clanServices/base-system/`, one machine is
+`machines/<name>/`, several machines is their own `modules/clanServices/<service>/` scoped
+by a clan tag. There is no registry that maps a key to a module. `modules/flake/` is instantiated **once per system** and
 contributes flake outputs; everything else is **per machine**. A per-machine concern
 placed in `modules/flake/` would be evaluated once, for every machine at the same
 time — that mistake is what this split exists to make visible.

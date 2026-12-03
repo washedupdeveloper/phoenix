@@ -1,6 +1,5 @@
 {
   inputs,
-  aspects ? [ ],
 }:
 {
   meta = {
@@ -94,23 +93,21 @@
     };
 
     # Spelled out: instance names appear in `clan vars` paths and deploy output.
-    home-manager = {
+    # One importer for every module set a machine needs beyond its own file. Three
+    # instances differing only in `extraModules` were one mechanism wearing three
+    # names; the names appear in `clan show` and hold no vars, so folding them costs
+    # nothing and leaves one place to add a set.
+    imports = {
       module.name = "importer";
       module.input = "clan-core";
       roles.default.tags.all = { };
-      roles.default.extraModules = [ ./modules/home/default.nix ];
+      roles.default.extraModules = [
+        ./modules/home/default.nix
+        inputs.nix-topology.nixosModules.default
+      ];
     };
 
-    # Aspects: modules written without a machine, resolved per machine. Same
-    # seam as home-manager and topology -- `extraModules`, not a new one, and
-    # no change to clan-core.
-    aspects = {
-      module.name = "importer";
-      module.input = "clan-core";
-      roles.default.tags.all = { };
-      roles.default.extraModules = aspects;
-    };
-
+    # Baseline every machine gets: timezone, locale, fish, the flake path for `nh`.
     base-system = {
       module.name = "base-system";
       module.input = "self";
@@ -121,13 +118,6 @@
       module.name = "wsl";
       module.input = "self";
       roles.default.tags.wsl = { };
-    };
-
-    topology = {
-      module.name = "importer";
-      module.input = "clan-core";
-      roles.default.tags.all = { };
-      roles.default.extraModules = [ inputs.nix-topology.nixosModules.default ];
     };
 
     # Docs: https://clan.lol/docs/26.05/services/official/mycelium

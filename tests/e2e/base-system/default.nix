@@ -35,6 +35,8 @@
     # The module's user half is gated on this argument, supplied in the real repo
     # by the clan machine definition.
     _module.args.username = "nixolotl";
+    # A test VM switches nothing: no flake to pin, so the path is null.
+    _module.args.flakePath = null;
     users.users.nixolotl = {
       isNormalUser = true;
       extraGroups = [ "wheel" ];

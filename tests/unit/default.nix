@@ -89,9 +89,6 @@ let
   # The scope lattice is a pure library, so its group imports it directly. The
   # registry is imported for the same reason: a test that read the collector would
   # need a machine, and ranking is what this group is about.
-  scopeLib = import ../../lib/scope.nix { inherit lib; };
-  aspectsLib = import ../../modules/aspects.nix { inherit lib; };
-  aspectRegistry = (import ../../modules/aspects.nix { inherit lib; }).registry;
 
   # --------------------------------------------------------------------------
   # clan deployability helpers
@@ -106,6 +103,23 @@ in
   system = {
     # Fleet-shaped, not one-machine-shaped: reads as "every machine does X", so a
     # second machine does not fail the gate for existing.
+    # The baseline half of the housekeeping that used to be a scoped aspect. Asserted on
+    # the machine, not on the machinery that delivered it.
+    test_every_machine_has_nix_housekeeping = {
+      expr = lib.all (m: m.config.programs.nh.enable && m.config.programs.nix-ld.enable) named;
+      expected = true;
+    };
+
+    test_nh_takes_the_flake_store_path = {
+      expr = lib.all (m: builtins.match "/nix/store/.*" m.config.programs.nh.flake != null) named;
+      expected = true;
+    };
+
+    test_automatic_gc_stays_off = {
+      expr = lib.all (m: !m.config.nix.gc.automatic) named;
+      expected = true;
+    };
+
     test_state_version_is_pinned = {
       expr = lib.all (m: m.config.system.stateVersion == "26.05") named;
       expected = true;
@@ -147,231 +161,7 @@ in
     };
   };
   # --------------------------------------------------------------------------
-  # The scope lattice: a pure function, so every case is an expr.
-  # --------------------------------------------------------------------------
-  scope = {
-    test_the_closer_scope_wins = {
-      expr = scopeLib.resolve {
-        entries = {
-          ":::" = "global";
-          ":::workstation" = "specific";
-        };
-        target = {
-          machine = "workstation";
-        };
-      };
-      expected = "specific";
-    };
-
-    test_a_wildcard_matches_any_value = {
-      expr = scopeLib.matches ":::" { machine = "workstation"; };
-      expected = true;
-    };
-
-    test_a_machine_entry_does_not_match_another_machine = {
-      expr = scopeLib.matches ":::laptop" { machine = "workstation"; };
-      expected = false;
-    };
-
-    # Two keys filling the same number of DIFFERENT fields are incomparable -- the
-    # lattice diamond. Picking one by attribute order would change with a rename.
-    test_an_incomparable_pair_is_refused = {
-      expr =
-        (builtins.tryEval (
-          scopeLib.resolve {
-            entries = {
-              "a:i::m" = "point";
-              "a:i:r:" = "role";
-            };
-            target = {
-              service = "a";
-              instance = "i";
-              role = "r";
-              machine = "m";
-            };
-          }
-        )).success;
-      expected = false;
-    };
-
-    test_the_incomparable_pair_is_both_candidates = {
-      expr = lib.length (
-        scopeLib.candidates {
-          entries = {
-            "a:i::m" = 1;
-            "a:i:r:" = 2;
-          };
-          target = {
-            service = "a";
-            instance = "i";
-            role = "r";
-            machine = "m";
-          };
-        }
-      );
-      expected = 2;
-    };
-
-    # Cardinality is not specificity. `a:b::` constrains two axes and `::c:` one,
-    # but they constrain *different* axes, so neither is closer: the count must not
-    # decide it. (Found by review, not by the first suite: every first-pass case had
-    # equal counts, which is the one shape where counting happens to agree.)
-    test_cardinality_is_not_specificity = {
-      expr =
-        (builtins.tryEval (
-          scopeLib.resolve {
-            entries = {
-              "a:b::" = "two axes";
-              "::c:" = "one axis";
-            };
-            target = {
-              service = "a";
-              instance = "b";
-              role = "c";
-              machine = "m";
-            };
-          }
-        )).success;
-      expected = false;
-    };
-
-    test_the_cardinality_pair_is_both_maximal = {
-      expr = lib.length (
-        scopeLib.maximal {
-          entries = {
-            "a:b::" = 1;
-            "::c:" = 2;
-          };
-          target = {
-            service = "a";
-            instance = "b";
-            role = "c";
-            machine = "m";
-          };
-        }
-      );
-      expected = 2;
-    };
-
-    # ... and a nested pair still resolves, because one fills a superset.
-    test_a_nested_scope_wins_on_the_full_target = {
-      expr = scopeLib.resolve {
-        entries = {
-          "a:::" = "service";
-          "a:i:r:m" = "point";
-        };
-        target = {
-          service = "a";
-          instance = "i";
-          role = "r";
-          machine = "m";
-        };
-      };
-      expected = "point";
-    };
-
-    # A null target axis used to become "", which excluded every key that fills it:
-    # a wildcard query matched nothing and reported "no entry". It is refused now,
-    # because widening to "any value" is `selectExports`' job.
-    # The refusal is conditional on the axis being read: matching short-circuits on the
-    # axes a key leaves empty. A wildcard-only registry never reads the axis, so it
-    # answers the target. Pinned so the limitation is a decision, not an accident.
-    test_a_wildcard_only_registry_answers_a_null_target = {
-      expr = scopeLib.resolve {
-        entries = {
-          ":::" = "global";
-        };
-        target = {
-          machine = null;
-        };
-      };
-      expected = "global";
-    };
-
-    test_a_null_target_axis_is_refused = {
-      expr =
-        (builtins.tryEval (
-          scopeLib.resolve {
-            entries = {
-              ":::workstation" = 1;
-            };
-            target = {
-              machine = null;
-            };
-          }
-        )).success;
-      expected = false;
-    };
-
-    test_no_match_is_refused = {
-      expr =
-        (builtins.tryEval (
-          scopeLib.resolve {
-            entries = {
-              ":::laptop" = 1;
-            };
-            target = {
-              machine = "workstation";
-            };
-          }
-        )).success;
-      expected = false;
-    };
-
-    # Demand-driven: the losing entry is a thunk and must never be forced.
-    test_resolution_does_not_force_the_entry_it_does_not_choose = {
-      expr = scopeLib.resolve {
-        entries = {
-          ":::" = throw "the wildcard was forced";
-          ":::workstation" = "ok";
-        };
-        target = {
-          machine = "workstation";
-        };
-      };
-      expected = "ok";
-    };
-
-    # The wiring: the aspect reaches the machine through the registry, not through
-    # a list resolved at flake level. Both settings come from `nix-housekeeping`.
-    test_every_machine_gets_the_housekeeping_aspect = {
-      expr = lib.all (m: m.config.programs.nh.enable && !m.config.nix.gc.automatic) named;
-      expected = true;
-    };
-
-    # An aspect with no global entry would apply to nothing and say nothing.
-    test_the_registry_has_a_global_entry_for_every_aspect = {
-      expr = lib.filter (n: !(aspectRegistry.${n} ? ":::")) (builtins.attrNames aspectRegistry);
-      expected = [ ];
-    };
-  };
-
-  aspects = {
-    # The limitation is a refusal, not a comment: a key that fills the machine axis would
-    # recurse the collector, so it is named instead (docs/adr/0005).
-    test_a_machine_scoped_key_is_refused = {
-      expr = aspectsLib.machineScopedKeys {
-        probe = {
-          ":::" = 1;
-          ":::workstation" = 2;
-        };
-      };
-      expected = [ ":::workstation" ];
-    };
-
-    test_a_global_only_registry_is_accepted = {
-      expr = aspectsLib.machineScopedKeys {
-        probe = {
-          ":::" = 1;
-          "a:::" = 2;
-          "a:b::" = 3;
-        };
-      };
-      expected = [ ];
-    };
-  };
-  # --------------------------------------------------------------------------
-  # What the system exposes: the "and nothing else" half of the suite.
+  # Security posture: the settings a change can quietly relax.
   # --------------------------------------------------------------------------
   ports = {
     test_only_the_declared_tcp_ports_are_reachable = {
@@ -414,9 +204,6 @@ in
     };
   };
 
-  # --------------------------------------------------------------------------
-  # Security posture: the settings a change can quietly relax.
-  # --------------------------------------------------------------------------
   security = {
     test_sshd_refuses_password_authentication = {
       expr = lib.all (
