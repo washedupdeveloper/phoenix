@@ -95,9 +95,13 @@ let
 
   matches = key: target: matchesTarget key (normalise target);
 
-  # Every matching entry, in attribute order (which carries no meaning). The target
-  # is validated before the entries are touched, so a null axis is refused even when
-  # the registry is empty.
+  # Every matching entry, in attribute order (which carries no meaning). A `null` target
+  # axis is refused only when some key fills that axis: matching short-circuits on the
+  # axes a key leaves empty, so an unread axis is never forced. Forcing the target
+  # eagerly is not an option -- the only caller builds it from
+  # `config.networking.hostName`, and forcing that while a module's definitions are
+  # collected recurses (measured; docs/adr/0005-scoped-aspects.md).
+  # `test_a_wildcard_only_registry_answers_a_null_target` pins the consequence.
   candidates =
     { entries, target }:
     let
@@ -123,14 +127,18 @@ let
     in
     lib.all (name: lib.elem name fa) fb && fa != fb;
 
+  # The maximality rule, on a list that is already built. `resolve` needs the candidate
+  # list for its own error paths, so sharing this keeps one definition of "closest"
+  # rather than two that can drift apart.
+  maximalOf = all: lib.filter (c: !(lib.any (d: dominates d.key c.key) all)) all;
+
   # The candidates no other candidate dominates. More than one is a genuine
   # ambiguity: they constrain different axes and neither is closer.
   maximal =
     { entries, target }:
-    let
-      all = candidates { inherit entries target; };
-    in
-    lib.filter (c: !(lib.any (d: dominates d.key c.key) all)) all;
+    maximalOf (candidates {
+      inherit entries target;
+    });
 
   resolve =
     {
@@ -142,7 +150,7 @@ let
       all = candidates { inherit entries target; };
       # Derived from `all` rather than by calling `maximal`, which would build the
       # same candidate list a second time.
-      top = lib.filter (c: !(lib.any (d: dominates d.key c.key) all)) all;
+      top = maximalOf all;
     in
     if all == [ ] then
       throw "${what}: no entry matches '${join target}'"
@@ -162,6 +170,7 @@ in
     join
     matches
     maximal
+    maximalOf
     normalise
     rank
     resolve

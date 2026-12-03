@@ -272,6 +272,21 @@ in
     # A null target axis used to become "", which excluded every key that fills it:
     # a wildcard query matched nothing and reported "no entry". It is refused now,
     # because widening to "any value" is `selectExports`' job.
+    # The refusal is conditional on the axis being read: matching short-circuits on the
+    # axes a key leaves empty. A wildcard-only registry never reads the axis, so it
+    # answers the target. Pinned so the limitation is a decision, not an accident.
+    test_a_wildcard_only_registry_answers_a_null_target = {
+      expr = scopeLib.resolve {
+        entries = {
+          ":::" = "global";
+        };
+        target = {
+          machine = null;
+        };
+      };
+      expected = "global";
+    };
+
     test_a_null_target_axis_is_refused = {
       expr =
         (builtins.tryEval (

@@ -73,11 +73,20 @@ machine being evaluated, and SHALL deliver the result as a module through clan's
 
 ### Requirement: A null target axis is refused
 
-A resolver SHALL refuse a target whose axis is `null`, rather than treating it as a
-wildcard: a silent widening would return an entry that is right for no particular machine.
+A resolver SHALL refuse a `null` target axis when that axis is read. Matching
+short-circuits on the axes a key leaves empty, so an axis that no entry fills is never
+read, and a wildcard-only registry answers the target with its entry. Refusing eagerly is
+not available: the caller builds the target from `config.networking.hostName`, and forcing
+that while a module's definitions are collected recurses (ADR-0005).
 
-#### Scenario: A null axis is an error
+#### Scenario: A null axis is an error when an entry fills that axis
 
-- **WHEN** a target is `{ machine = null; }` and an entry fills the machine axis
+- **WHEN** a target is `{ machine = null; }` and some entry fills the machine axis
 - **THEN** resolution throws a message naming the axis
 - **AND** it does not return the entry, and does not report "no entry matches"
+
+#### Scenario: A wildcard-only registry answers a null axis
+
+- **WHEN** every entry leaves the machine axis empty and the target is `{ machine = null; }`
+- **THEN** resolution returns the closest entry rather than throwing
+- **AND** `test_a_wildcard_only_registry_answers_a_null_target` asserts it
