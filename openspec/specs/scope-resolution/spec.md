@@ -70,3 +70,14 @@ machine being evaluated, and SHALL deliver the result as a module through clan's
 - **THEN** `clan.nix` keeps one `importer` instance and `extraModules` is its only
   delivery mechanism
 - **AND** no change to clan-core is required
+
+### Requirement: A null target axis is refused
+
+A resolver SHALL refuse a target whose axis is `null`, rather than treating it as a
+wildcard: a silent widening would return an entry that is right for no particular machine.
+
+#### Scenario: A null axis is an error
+
+- **WHEN** a target is `{ machine = null; }` and an entry fills the machine axis
+- **THEN** resolution throws a message naming the axis
+- **AND** it does not return the entry, and does not report "no entry matches"

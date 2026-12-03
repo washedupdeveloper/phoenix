@@ -42,7 +42,23 @@ let
 
   isFilled = v: v != "";
 
-  normalise = scope: lib.genAttrs fields (field scope);
+  # A target axis must be a string. `null` was documented here as "unconstrained"
+  # and never implemented: it became "" and then excluded every key that fills the
+  # axis, so a wildcard query matched nothing and reported "no entry". It is refused
+  # now -- widening a query to "any value" is `selectExports`' job, and a resolver
+  # that guessed would return an entry that is right for no particular machine.
+  normalise =
+    scope:
+    lib.genAttrs fields (
+      name:
+      let
+        v = scope.${name} or "";
+      in
+      if v == null then
+        throw "scope: target axis '${name}' is null; omit the axis or give a string"
+      else
+        v
+    );
 
   join = scope: lib.concatMapStringsSep ":" (field scope) fields;
 
@@ -57,30 +73,45 @@ let
       lib.listToAttrs (lib.zipListsWith (name: value: { inherit name value; }) fields parts);
 
   # The axes a key constrains. Specificity lives here, not in the count below.
-  filledFields = key: lib.filter (name: isFilled (field (split key) name)) fields;
+  filledFields =
+    key:
+    let
+      parsed = split key;
+    in
+    lib.filter (name: isFilled parsed.${name}) fields;
 
   # A display convenience, and nothing else: two keys with different counts can be
   # incomparable, so this must never be used to rank one against the other.
   rank = key: lib.length (filledFields key);
 
   # A key matches when every axis it constrains equals the target's. An axis the key
-  # leaves empty is a wildcard. `null` in a *target* means unconstrained; a key's
-  # fields come from a string, so they are never null.
-  matches =
-    key: target:
+  # leaves empty is a wildcard. `t` is already validated by `normalise`.
+  matchesTarget =
+    key: t:
     let
       k = split key;
-      t = normalise target;
     in
-    lib.all (name: !(isFilled (field k name)) || field k name == t.${name}) fields;
+    lib.all (name: !(isFilled k.${name}) || k.${name} == t.${name}) fields;
 
-  # Every matching entry, in attribute order (which carries no meaning).
+  matches = key: target: matchesTarget key (normalise target);
+
+  # Every matching entry, in attribute order (which carries no meaning). The target
+  # is validated before the entries are touched, so a null axis is refused even when
+  # the registry is empty.
   candidates =
     { entries, target }:
+    let
+      t = normalise target;
+    in
+    # Not `deepSeq`: the target is usually built from `config.networking.hostName`,
+    # and forcing it while a module evaluates that same config is an infinite
+    # recursion (measured). Validation therefore happens when a comparison is made,
+    # which is every case except an empty registry -- where there is nothing to
+    # compare and the honest answer is the empty list.
     lib.mapAttrsToList (key: value: {
       inherit key value;
       rank = rank key;
-    }) (lib.filterAttrs (key: _: matches key target) entries);
+    }) (lib.filterAttrs (key: _: matchesTarget key t) entries);
 
   # Strict set inclusion: `a` is closer than `b` when it constrains every axis `b`
   # does and at least one more.
@@ -109,7 +140,9 @@ let
     }:
     let
       all = candidates { inherit entries target; };
-      top = maximal { inherit entries target; };
+      # Derived from `all` rather than by calling `maximal`, which would build the
+      # same candidate list a second time.
+      top = lib.filter (c: !(lib.any (d: dominates d.key c.key) all)) all;
     in
     if all == [ ] then
       throw "${what}: no entry matches '${join target}'"

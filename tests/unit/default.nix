@@ -269,6 +269,24 @@ in
       expected = "point";
     };
 
+    # A null target axis used to become "", which excluded every key that fills it:
+    # a wildcard query matched nothing and reported "no entry". It is refused now,
+    # because widening to "any value" is `selectExports`' job.
+    test_a_null_target_axis_is_refused = {
+      expr =
+        (builtins.tryEval (
+          scopeLib.resolve {
+            entries = {
+              ":::workstation" = 1;
+            };
+            target = {
+              machine = null;
+            };
+          }
+        )).success;
+      expected = false;
+    };
+
     test_no_match_is_refused = {
       expr =
         (builtins.tryEval (

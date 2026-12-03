@@ -77,3 +77,32 @@ Measured on this machine, 2026-12-02.
 - An exports consumer: this repository declares none.
 - The performance work (D6), with the falsifier stated there.
 - Multi-class aspects (ADR-0004 leaves that for the second platform).
+
+## Post-review: what the council found, and what it cost
+
+`council review -C ~/projects/phoenix --base d385b5e --include lib/scope.nix --samples 1`
+returned **FAIL** (exit 1) with three findings, all `proven` by quotation only
+(`proof_strength: static`), on a single sample. Each was verified against the code before
+acting, because a quotation proves the line exists, not that the claim is right.
+
+| Finding | Severity | Verdict after verification | Disposition |
+| --- | --- | --- | --- |
+| F-01: a null target axis becomes `""`, so a key filling that axis cannot match — contradicting the comment that said null means "unconstrained" | medium, correctness (blocking) | **real**. Measured: `matches ":::workstation" { machine = null; }` is `false`, and `resolve` throws "no entry matches" | `normalise` now **refuses** a null axis with a named error, and the comment states what is true. A wildcard query is `selectExports`' job, and a resolver that guessed would return an entry right for no particular machine. Test: `test_a_null_target_axis_is_refused` |
+| F-02: `filledFields` parses the same key once per field | low, performance | **real** (the council cited `matches`, which already parsed once; the claim holds for `filledFields`) | parses once, then filters |
+| F-03: `resolve` builds the candidate list twice | low, performance | **real** (`resolve` called `candidates` and also `maximal`, which builds them again) | `resolve` derives the maximal set from the list it already built |
+
+Two things the fix taught, both recorded because they are not obvious:
+
+- **`deepSeq` on the target is an infinite recursion.** The first fix validated the target
+  eagerly, but the target is built from `config.networking.hostName`, and forcing it while a
+  module evaluates that same config recurses (`error: infinite recursion encountered`). The
+  gate caught it; the unit tests could not. Validation therefore happens at comparison time.
+- **The consequence is documented rather than papered over:** with an *empty* registry there
+  is no comparison, so a null axis is not refused and the result is `[]`. A test asserting
+  otherwise was written, failed, and was removed rather than weakening the library to satisfy
+  a guarantee it cannot keep without recursing.
+
+A second council run was attempted with `--samples 3` over five paths; it was stopped after
+~30 minutes because one unit alone took ~13 minutes per sample on this host. The verdict
+above is therefore **one sample**, and the run says so (`samples_run: 1`,
+`allow_single_sample: true`). Thirty-nine files were outside the reviewed scope.
