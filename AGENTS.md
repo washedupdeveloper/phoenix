@@ -51,7 +51,9 @@ and the two environment requirements the VM tests depend on.
 The axis is the point, and it is the whole of the scope model: a setting goes where its
 audience is. Fleet-wide is `modules/clanServices/base-system/`, one machine is
 `machines/<name>/`, several machines is their own `modules/clanServices/<service>/` scoped
-by a clan tag. There is no registry that maps a key to a module. `modules/flake/` is instantiated **once per system** and
+by a clan tag. There is no registry that maps a key to a module. When several machines need
+the same variant, clan's `outputs.moduleForMachine.<name>` is the seam (ADR-0005): a flake
+level module keyed by machine name, resolved before the module system exists. `modules/flake/` is instantiated **once per system** and
 contributes flake outputs; everything else is **per machine**. A per-machine concern
 placed in `modules/flake/` would be evaluated once, for every machine at the same
 time — that mistake is what this split exists to make visible.

@@ -120,6 +120,22 @@ in
       expected = true;
     };
 
+    # The layout table is the map of the repository. A row naming a path that no longer
+    # exists is a wrong map, and the reader cannot tell.
+    test_layout_paths_exist = {
+      expr = lib.all (p: builtins.pathExists (../.. + "/${p}")) [
+        "flake.nix"
+        "clan.nix"
+        "modules/flake"
+        "modules/clanServices"
+        "modules/home"
+        "machines"
+        "topology.nix"
+        "tests"
+      ];
+      expected = true;
+    };
+
     test_state_version_is_pinned = {
       expr = lib.all (m: m.config.system.stateVersion == "26.05") named;
       expected = true;
