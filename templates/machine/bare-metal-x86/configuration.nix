@@ -35,7 +35,8 @@
   # one to this machine.
 
   # The no-encryption branch of a deferred decision: until disk encryption is chosen, a
-  # machine keeps its own age key here in plaintext (docs/milestone.md). Choosing it
+  # machine keeps its own age key here in plaintext — readable by anything with access to
+  # that disk, which is the consequence the deferred entry records. Choosing encryption
   # replaces this source with that machine's encrypted key, so this line moves with the
   # decision rather than settling it. Without this line a
   # machine created from the template evaluates with `sops.age.keyFile = null`, and the

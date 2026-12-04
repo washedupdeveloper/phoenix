@@ -15,9 +15,9 @@ generate its vars, run the gate, deploy — nothing else touched, nothing resear
 no step that works only because someone remembered it. The machines below are the test
 of that readiness, not the work itself.
 
-Two machines, both declared in this flake and both built by `nix flake check`.
-Reachability over SSH with their own secrets is the intent, and only `workstation`
-has been exercised — `thinkpad` does not exist yet:
+Two machines, both declared in this flake. The gate builds `workstation`, and it will
+build `thinkpad` the moment that machine exists. Reachability over SSH with their own
+secrets is the intent, and only `workstation` has been exercised:
 
 | machine | architecture | what it is |
 | --- | --- | --- |
