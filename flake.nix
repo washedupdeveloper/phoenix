@@ -88,6 +88,7 @@
         ./modules/flake/devshell.nix
         ./modules/flake/packages.nix
         ./modules/flake/checks.nix
+        ./modules/flake/repo-checks.nix
         ./modules/flake/tests.nix
         ./modules/flake/atomvm.nix
         ./modules/flake/runner.nix

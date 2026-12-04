@@ -16,6 +16,11 @@ history of this document (before 2026-12-04), not from a plan kept here.
 ## What is already in place
 
 - The gate: three tiers (unit, build, e2e), `nix flake check` green, run by CI on push.
+- **The repository is public** (`washedupdeveloper/phoenix`) and safe to read: ten secret
+  blobs are sops envelopes, the escrow is an age file, the `machines/` and `users/` entries
+  under each secret are symlinks to it, and no private key appears in the history.
+  `checks.repo-secrets` keeps that true — a plaintext secret in `vars/`, `sops/` or `docs/`
+  fails the gate.
 - The topology model: this machine is a node with a parent and an interface.
 - sops/age with a per-machine key: the **secret** vars are encrypted, the public ones are
   not, and the key is escrowed in `sops/escrow/` with a verification command.

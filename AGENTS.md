@@ -62,6 +62,11 @@ time — that mistake is what this split exists to make visible.
 
 Each of these is a trap that yields a plausible-looking wrong result.
 
+- **The repository is public.** Everything in it must be safe for anyone to read: a secret
+  is a sops envelope in `vars/` or `sops/`, never a value, and `checks.repo-secrets` fails
+  the gate if that stops being true. The keys that open those envelopes — at
+  `/var/lib/sops-nix/key.txt` and `~/.config/sops/age/keys.txt` — are out of scope by the
+  owner's decision: the machine is private, and only the published tree has to be safe.
 - **`nixConfig` stays literal.** Nix reads it before evaluating anything else and
   rejects a `let`-bound value with "expected a set but got a thunk". Keep each
   substituter adjacent to its key.

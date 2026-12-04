@@ -83,8 +83,7 @@
             console.keyMap = lib.mkDefault settings.keyMap;
 
             # The one sops convention: each machine keeps its own age key here, and
-            # `mkDefault` lets a machine seal the key elsewhere -- TPM2, a hardware token
-            # -- by replacing this path instead of conflicting with it.
+            # `mkDefault`, so another key source replaces this path instead of conflicting.
             sops.age.keyFile = lib.mkDefault "/var/lib/sops-nix/key.txt";
 
             # `nh` is the switch entry point, `nix-ld` runs prebuilt binaries, and fish is the
