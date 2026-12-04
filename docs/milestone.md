@@ -32,15 +32,14 @@ It has been rehearsed rather than assumed (2026-12-04). A machine created by cop
 generated unattended built `nixos-system-<name>` in 20 seconds once a placeholder
 `fileSystems` stood in for the installer's report.
 
-The rehearsal found four things the procedure did not say. Three are now in the
-procedure below; the fourth — the sops key path every machine shares — is in the
-template, because a machine cannot evaluate at all without it. A machine needs its
-public key at
-`sops/machines/<name>/key.json` before any var can be encrypted; the two password
-generators prompt, so they must be seeded from stdin (`termios.error` otherwise); the
-template did not carry the fleet's `sops.age.keyFile`, so a fresh machine failed with a
-sops error that named neither the file nor the line; and the gate cannot pass before the
-hardware report exists, because `fileSystems` comes from the installer.
+The rehearsal found four things the procedure did not say, and each is now recorded where
+it has to hold: a machine's public key must exist at `sops/machines/<name>/key.json`
+before any var can be encrypted, and it arrives with the machine; the two password
+generators prompt, so an unattended run seeds them from stdin; `sops.age.keyFile` reached
+`workstation` from clan and no other machine, so a copied machine evaluated with `null`
+and failed an assertion that named neither the file nor the line — the path is now a fleet
+value in `modules/clanServices/base-system`; and the gate cannot pass before the hardware
+report exists, because `fileSystems` comes from the installer.
 
 What stays unproven is unchanged: a machine that actually runs. Deploy, boot, fingerprint
 login, suspend and file sync are exercised by the hardware, not the gate.

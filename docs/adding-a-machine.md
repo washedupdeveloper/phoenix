@@ -73,14 +73,15 @@ until it is installed (step 8) or its key is invented. A rehearsal invented one 
 `age-keygen -o /tmp/k && age-keygen -y /tmp/k`, written into that JSON — and the machine
 then built; the installer's real key replaces it.
 
-Two generators — `user-password-nixolotl` and `user-password-root` — **prompt**, and a pipe
+Two generators — `user-password-<user>` (`nixolotl` in this fleet) and `user-password-root` —
+**prompt**, and a pipe
 cannot answer a prompt: `termios.error: (25, 'Inappropriate ioctl for device')`. Seed them
 from stdin, and the rest of generation runs unattended:
 
-```sh
+```bash
 read -rsp "password for <name>: " pw || exit 1
 echo
-printf '%s\n' "$pw" | clan vars set <name> user-password-nixolotl/user-password
+printf '%s\n' "$pw" | clan vars set <name> user-password-<user>/user-password
 printf '%s\n' "$pw" | clan vars set <name> user-password-root/user-password
 clan vars generate <name>
 unset pw
