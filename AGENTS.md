@@ -78,12 +78,11 @@ Each of these is a trap that yields a plausible-looking wrong result.
   and do not file a port finding from config alone — check whether the unit is even
   running. This is set by the **nixos-wsl pin in `flake.lock`**, not by anything
   here, so a `nix flake update` can change it silently.
-- **A new machine is a tag, not a list.** `user-nixolotl` and `home-manager` are
-  assigned to clan's reserved `all` tag, which every machine carries automatically.
-  Enumerating machines on those instances instead produces one that builds, boots,
-  and has no account or no dotfiles — and nothing says so.
-  `docs/adding-a-machine.md` has the procedure and the assertion that catches each
-  omission.
+- **Services are a tag, not a list.** `user-nixolotl` and `home-manager` are assigned to
+  clan's reserved `all` tag, which every machine carries automatically. Enumerating
+  machines on those instances instead produces one that builds, boots, and has no account
+  or no dotfiles — and nothing says so. `test_every_machine_carries_a_normal_user` and
+  `test_there_is_one_home_per_machine` are what catch it.
 - **The cache lists exist twice** — `flake.nix`'s `nixConfig` for other evaluators,
   `base-system`'s `nix.settings` for this machine. They need not match, but a cache
   added to one and not the other is inert on the machine that needs it.

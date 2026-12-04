@@ -2,8 +2,8 @@
 # home-manager config. System-level facts about the same account -- login shell,
 # sudo, sshd -- live in the `security` and `system` groups.
 #
-# Every assertion is fleet-shaped -- "all of them", not "the one" -- so a second
-# machine does not fail the gate for existing (docs/adding-a-machine.md).
+# Every assertion is fleet-shaped -- "all of them", not "the one" -- so another
+# machine would not fail the gate for existing.
 {
   lib,
   machines,

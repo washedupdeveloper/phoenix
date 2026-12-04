@@ -13,17 +13,6 @@
   modules."base-system" = ./modules/clanServices/base-system;
   modules."wsl" = ./modules/clanServices/wsl;
 
-  # Machine skeletons. The `.#` is load-bearing: a bare name selects clan's builtin
-  # templates, and the failure reads as a missing template rather than a missing prefix.
-  # A template is a plain directory copy -- clan substitutes nothing in one -- which is
-  # why it states the platform and the topology stub a hand-copied file forgets.
-  templates.machine = {
-    bare-metal-x86 = {
-      description = "x86_64 bare metal: platform, systemd-boot, hostname from the machine name, topology stub.";
-      path = ./templates/machine/bare-metal-x86;
-    };
-  };
-
   # Tags are the targeting mechanism: `all` carries the account, the dotfiles,
   # sshd-with-certs, base-system and the topology importer -- a machine with no tags
   # gets none of them.
@@ -104,7 +93,6 @@
       roles.default.extraModules = [
         ./modules/home/default.nix
         inputs.nix-topology.nixosModules.default
-        inputs.disko.nixosModules.default
       ];
     };
 

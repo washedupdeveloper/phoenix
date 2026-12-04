@@ -82,10 +82,9 @@
             time.timeZone = lib.mkDefault settings.timeZone;
             console.keyMap = lib.mkDefault settings.keyMap;
 
-            # The one sops convention every machine shares: each machine keeps its own age
-            # key here, inside the LUKS root (docs/adr/0007), so a powered-off disk yields
-            # nothing without the passphrase. `mkDefault`, so a machine that seals the key
-            # elsewhere -- TPM2, a hardware token -- replaces this path, not conflicts.
+            # The one sops convention: each machine keeps its own age key here, and
+            # `mkDefault` lets a machine seal the key elsewhere -- TPM2, a hardware token
+            # -- by replacing this path instead of conflicting with it.
             sops.age.keyFile = lib.mkDefault "/var/lib/sops-nix/key.txt";
 
             # `nh` is the switch entry point, `nix-ld` runs prebuilt binaries, and fish is the

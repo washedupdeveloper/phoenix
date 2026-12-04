@@ -13,7 +13,6 @@
 | [`ci.md`](./docs/ci.md) | The self-hosted runner: why the gate needs one, what a host must satisfy, and the two ways to run it. |
 | [`platform-scope.md`](./docs/platform-scope.md) | The one declared platform, what closing another removed, and the three edits that restore one. |
 | [`sandbox.md`](./docs/sandbox.md) | Running an agent's code so it cannot change the host: a VM boundary and a namespace boundary, with a minimal example to copy. **Start here.** |
-| [`adding-a-machine.md`](./docs/adding-a-machine.md) | The steps a second machine needs and the failure each prevents. |
 
 ## Priority order
 

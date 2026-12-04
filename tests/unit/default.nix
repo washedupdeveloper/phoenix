@@ -160,8 +160,8 @@ in
       expected = true;
     };
 
-    # An undeclared architecture cannot be built by `nix flake check` or deployed
-    # by `clan machines update` (docs/adding-a-machine.md).
+    # An undeclared architecture cannot be built by `nix flake check` or deployed by
+    # `clan machines update`.
     test_every_machine_runs_on_a_declared_system = {
       expr = lib.all (m: lib.elem m.config.nixpkgs.hostPlatform.system systems) named;
       expected = true;

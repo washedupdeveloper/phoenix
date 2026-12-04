@@ -24,7 +24,7 @@ all of this with it:
 | its `clan.nix` registration | a template that resolves to a deleted directory fails at `clan machines create` |
 | the `nixos-raspberrypi` input, its `specialArgs` wiring and its lock entry | a flake input nothing imports is a lock refresh and a store path nobody uses |
 | `boot.binfmt.emulatedSystems` on `workstation` | registered qemu-user so the gate could build the arm leg; with no arm leg it is an unused kernel capability |
-| prose in `testing.md`, `flake-internals.md`, `adding-a-machine.md`, `milestone.md`, `recommendations.md`, `gate.yml` and three code comments | each described a two-platform fleet |
+| prose in `testing.md`, `flake-internals.md`, `milestone.md`, `recommendations.md`, `gate.yml` and three code comments | each described a two-platform fleet |
 
 Darwin needs no entry here: the review-council repository removed its Darwin systems in
 `2026-11-22-close-review-breakpoints`, and phoenix never declared one. Nothing in either

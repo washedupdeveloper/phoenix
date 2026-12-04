@@ -22,12 +22,6 @@ Verified-and-unchanged items sit under "Considered and rejected".
   the role option's docs still show the string form, so the docs lag the code. Do not "correct" the paths.
 - **1.5 Add per-machine `description`.** `inventory.machines.<name>` also takes `description` and `icon`, both
   feeding the CLI and UI; a description per machine cheaply improves `clan machines list`.
-- **1.6 Give future machines a `deploy.targetHost`.** Per ADR-0001, restated because it is the first thing
-  forgotten: a remote machine needs `deploy.targetHost` (and `deploy.buildHost` if built elsewhere) before
-  `clan deploy` has anything to do. `workstation` correctly has none — it is self-managed.
-- **1.7 Machine templates exist; use one for the ThinkPad.**
-  `clan machines create <name> --template .#bare-metal-x86`, rather than copying a machine by hand and
-  forgetting the `nix-topology` import.
 - **1.8 Run the clan CLI against the flake.** `clan machines list`, `clan vars list workstation`,
   `clan vars generate workstation` — the last should be a no-op on a settled machine; a diff means generators
   and committed `vars/` have drifted.
