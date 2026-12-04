@@ -68,6 +68,11 @@ Before a var can be encrypted, clan needs the machine's own public key at
 registered by `clan secrets machines add`; a machine with `vars/` but no key file fails
 generation with a message that names sops, not the missing file.
 
+Before the machine exists there is no key to register, which is why the gate cannot pass
+until it is installed (step 8) or its key is invented. A rehearsal invented one —
+`age-keygen -o /tmp/k && age-keygen -y /tmp/k`, written into that JSON — and the machine
+then built; the installer's real key replaces it.
+
 Two generators — `user-password-nixolotl` and `user-password-root` — **prompt**, and a pipe
 cannot answer a prompt: `termios.error: (25, 'Inappropriate ioctl for device')`. Seed them
 from stdin, and the rest of generation runs unattended:
