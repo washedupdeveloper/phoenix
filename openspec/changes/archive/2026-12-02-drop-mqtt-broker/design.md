@@ -7,11 +7,12 @@ so the repository would still own the service while claiming not to run it. The 
 surface goes together: module, envelope, check, proof script, page, generator, tree, test,
 override, firewall rule, input.
 
-## D2. The unmerged branch is not a reason to keep a file
+## D2. A branch is not a reason to keep a file
 
 `feat/host-services-in-microvms` carries the microVM envelope in four commits
-(`567a563..d385b5e`). It is unmerged, so deleting the files on this branch deletes them
-from the only tree that would carry them forward.
+(`567a563..d385b5e`). `d385b5e` is an ancestor of this branch, so the files are gone from
+the tip but present in history: `git show d385b5e:modules/microvms/broker.nix` recovers one
+without a checkout, and `git log --diff-filter=D -- modules/microvms/` finds the deletion.
 
 **Rejected:** keeping `modules/microvms/broker.nix` "for later". Git has it at `d385b5e`;
 a file kept for later is paid for on every read, and the commit is the record.

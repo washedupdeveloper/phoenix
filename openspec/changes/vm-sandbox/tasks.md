@@ -31,11 +31,18 @@ Each task names the command that proves it.
 
 ## 3. The runner
 
-- [x] 3.1 `nix run .#sandbox-vm -- <cmd>` runs the command in the guest and returns its
-      exit status and output.
-      Prove: `nix run .#sandbox-vm -- true` exits 0; `... -- sh -c 'exit 7'` exits 7.
-- [x] 3.2 A command's stdout reaches the caller unchanged.
-      Prove: `nix run .#sandbox-vm -- echo hello` prints `hello`.
+This change chose `runNixOSTest` as the runner (`design.md` D2), not a CLI. `bin/sandbox-vm`
+is a wrapper that was never wired to a flake output, and its own header records why: the
+transport is right, the guest-side mount does not deliver the command, and a run stalls in
+the build. Tasks 3.1 and 3.2 were measured on a prototype that is not in this tree.
+
+- [ ] 3.1 `bin/sandbox-vm` runs a command in the guest and returns its exit status and
+      output.
+      **Open.** The wrapper is present and unwired, so `nix run .#sandbox-vm` does not
+      resolve; its header says the guest-side mount does not deliver the command and a run
+      stalls. The prove command needs the wrapper wired and working first.
+- [ ] 3.2 A command's stdout reaches the caller unchanged.
+      **Open**, blocked by 3.1: same wrapper, same absence.
 - [ ] 3.3 A guest that cannot boot is a refusal, not a host fallback.
       **Observed, not gated.** During development three broken builds each exited 2 with
       "the guest could not be built or booted; the command did not run". It is not a
@@ -71,11 +78,11 @@ Each task names the command that proves it.
 | one cpu | same check | `PASS one cpu` |
 | one run's state is not another's | same check | `PASS a second guest cannot see the first's file` |
 | the whole check | `nix build .#checks.x86_64-linux.sandbox-vm-isolation` | 12/12 PASS, exit 0, 29 s |
-| a command runs and its output returns | `nix run .#sandbox-vm -- echo hello` | `hello`, exit 0, 41 s |
-| the exit status is the command's | `nix run .#sandbox-vm -- sh -c 'exit 7'` | exit 7, 38 s |
-| a package can be added at build time | `nix run .#sandbox-vm -- --pkg jq -- jq --version` | `jq-1.8.2`, 47 s |
-| the store is read-only from a command | same run, `touch /nix/store/X` | `STORE_RO` |
-| a broken guest is a refusal | `nix build .#checks.x86_64-linux.sandbox-vm-refuses` | exit 2, did not run |
+| a command runs and its output returns | prototype, not in this tree: `nix run .#sandbox-vm -- echo hello` | `hello`, exit 0, 41 s -- the command does not resolve here |
+| the exit status is the command's | prototype, not in this tree: `nix run .#sandbox-vm -- sh -c 'exit 7'` | exit 7, 38 s |
+| a package can be added at build time | prototype, not in this tree: `nix run .#sandbox-vm -- --pkg jq -- jq --version` | `jq-1.8.2`, 47 s |
+| the store is read-only from a command | same prototype run, `touch /nix/store/X` | `STORE_RO` |
+| a broken guest is a refusal | observed during development; **no such check exists** (`.#checks.x86_64-linux` has no `sandbox-vm-refuses`) | exit 2, did not run |
 | the gate still passes with all of it | `nix flake check --keep-going` | `all checks passed!` |
 | boot cost | prototype `runNixOSTest` | 18.4 s to `multi-user.target` |
 | numtide's tool cannot boot our guest | `nix eval github:numtide/nix-vm-test '.lib.x86_64-linux'` | `archlinux debian fedora rocky ubuntu` |
@@ -100,6 +107,10 @@ options that genuinely conflict.
 
 ## Known gaps
 
+- **The runner is not shipped** (tasks 3.1, 3.2). `bin/sandbox-vm` carries the transport and
+  the residue argument, but the guest-side mount does not deliver the command and a run
+  stalls in the build; the flake exposes no `sandbox-vm` app, so nothing can run it. The
+  guest and its isolation check are shipped and green.
 - **The refusal path is observed, not gated** (task 3.3). Proving it in CI needs a
   writable nix store inside the check, which the build sandbox does not provide. A
   test-driver-level check -- boot a guest, make it fail, assert the wrapper's exit -- is
