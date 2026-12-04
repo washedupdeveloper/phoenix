@@ -15,9 +15,10 @@ generate its vars, run the gate, deploy — nothing else touched, nothing resear
 no step that works only because someone remembered it. The machines below are the test
 of that readiness, not the work itself.
 
-Two machines, both declared in this flake. The gate builds `workstation`, and it will
-build `thinkpad` the moment that machine exists. Reachability over SSH with their own
-secrets is the intent, and only `workstation` has been exercised:
+Two machines make the target. `workstation` is declared and the gate builds it;
+`thinkpad` is not declared yet and joins the flake when there is hardware to declare.
+Reachability over SSH with their own secrets is the intent, and only `workstation` has
+been exercised:
 
 | machine | architecture | what it is |
 | --- | --- | --- |

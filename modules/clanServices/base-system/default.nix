@@ -82,6 +82,13 @@
             time.timeZone = lib.mkDefault settings.timeZone;
             console.keyMap = lib.mkDefault settings.keyMap;
 
+            # The one sops convention every machine shares: until disk encryption is
+            # chosen, each machine keeps its own age key here in plaintext -- readable by
+            # anything with access to that disk, which is the consequence the deferred
+            # entry in docs/milestone.md records. `mkDefault`, so a machine that chooses
+            # encryption replaces the source instead of conflicting with this line.
+            sops.age.keyFile = lib.mkDefault "/var/lib/sops-nix/key.txt";
+
             # `nh` is the switch entry point, `nix-ld` runs prebuilt binaries, and fish is the
             # target of every integration in `modules/home/shell.nix`. `flake` pins the
             # generation `nh` builds, so it takes the one path that is always correct: the
