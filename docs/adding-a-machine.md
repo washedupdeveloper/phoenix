@@ -68,10 +68,12 @@ Before a var can be encrypted, clan needs the machine's own public key at
 registered by `clan secrets machines add`; a machine with `vars/` but no key file fails
 generation with a message that names sops, not the missing file.
 
-Before the machine exists there is no key to register, which is why the gate cannot pass
-until it is installed (step 8) or its key is invented. A rehearsal invented one —
-`age-keygen -o /tmp/k && age-keygen -y /tmp/k`, written into that JSON — and the machine
-then built; the installer's real key replaces it.
+Before the machine exists there is no key to register, so the gate cannot pass before the
+machine is installed or its key is invented. A rehearsal invented one with
+`age-keygen -o /tmp/k`, writing the public half into that JSON, and the machine then built.
+The private half decrypts every secret in `vars/`, so delete it the moment the public key is
+written — `rm -f /tmp/k` — and never commit it. It is a throwaway regardless: the installer
+mints the real key, and the vars are regenerated against it.
 
 Two generators — `user-password-<user>` (`nixolotl` in this fleet) and `user-password-root` —
 **prompt**, and a pipe
