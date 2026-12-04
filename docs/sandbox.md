@@ -50,37 +50,12 @@ and the check would fail instead of passing on a no-op.
 `bash scripts/proof-sandbox.sh` runs the wider battery -- exit status, overlay discards,
 network, devshell PATH, a killed run, refusals -- and exits with the number of failures.
 
-## Doing this in your own repository
+## A kernel boundary, if you ever need one
 
-The guest module is deliberately small and has no dependency on this repository. Copy
-it, then:
-
-```nix
-# flake.nix
-perSystem = { pkgs, ... }: {
-  checks.my-sandbox = pkgs.testers.runNixOSTest {
-    name = "my-sandbox";
-    nodes.machine = { lib, ... }: {
-      imports = [ ./sandbox-guest.nix ];
-      virtualisation.memorySize = 1024;
-      virtualisation.cores = 1;
-      environment.systemPackages = [ pkgs.jq ];
-    };
-    testScript = ''
-      start_all()
-      machine.wait_for_unit("multi-user.target")
-      machine.succeed("jq --version")
-    '';
-  };
-};
-```
-
-`nix build .#checks.<system>.my-sandbox` boots it. That is the minimum: a guest, a
-command, an assertion.
-
-This is the pattern the NixOS VM check in this repository uses. The VM *runner* -- a
-command in, its status out -- is not shipped: see `openspec/changes/vm-sandbox/` for the
-design, the measurements, and the transport that does not yet work.
+This repository ships one boundary: bubblewrap, measured and gated above. A guest kernel
+would contain a kernel bug as well, and that is the only thing it buys — at 18.4 s to boot
+and 38–47 s per command. ADR-0006 records the recipe, the two failures that cost the most
+time, and why it is not shipped. Start there rather than from scratch.
 
 ## Devshells: the easy path
 

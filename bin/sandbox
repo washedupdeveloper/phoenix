@@ -43,6 +43,9 @@ the command exits.
                     directory, or `dir#attr` to pick a named devshell --
                     e.g. --devshell .#atomvm.
   --timeout <sec>    Kill the command after <sec> seconds (default: none)
+  --mem <size>       Memory ceiling for the run, e.g. 2G (default: 2G)
+  --tasks <n>        Maximum tasks in the run's cgroup (default: 256)
+  --no-limits        Run without a memory or task ceiling
   --print-argv       Print the bubblewrap argv and exit (no process started)
   -h, --help         This text
 
@@ -55,6 +58,12 @@ cannot write the store. Nothing is installed.
 EOF
 }
 
+# Resource ceilings, applied through a user cgroup scope. Without them an OOM or a
+# fork bomb inside the sandbox reaches the host; the kernel is shared either way.
+: "${MEM:=2G}"
+: "${TASKS:=256}"
+NO_LIMITS=0
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --share-net) SHARE_NET=1; shift ;;
@@ -66,6 +75,9 @@ while [ $# -gt 0 ]; do
       if [ -n "${2:-}" ] && [ "${2#-}" = "$2" ]; then FLAKE=$2; shift 2; else FLAKE=.; shift; fi ;;
     --pkg) [ -n "${2:-}" ] || die "--pkg needs a name"; PKGS+=("$2"); shift 2 ;;
     --timeout) TIMEOUT=${2:-0}; [ "$TIMEOUT" -gt 0 ] 2>/dev/null || die "--timeout needs a positive number"; shift 2 ;;
+    --mem) MEM=${2:-}; [ -n "$MEM" ] || die "--mem needs a size, e.g. 2G"; shift 2 ;;
+    --tasks) TASKS=${2:-}; [ "$TASKS" -gt 0 ] 2>/dev/null || die "--tasks needs a positive number"; shift 2 ;;
+    --no-limits) NO_LIMITS=1; shift ;;
     --print-argv) PRINT_ARGV=1; shift ;;
     -h|--help) usage; exit 0 ;;
     --) shift; break ;;
@@ -167,6 +179,36 @@ argv+=(--chdir "$WORK" --setenv PATH "$SANDBOX_PATH" --setenv HOME /tmp
         --setenv TMPDIR /tmp --setenv LANG C.UTF-8 --setenv USER sandbox)
 [ -n "$KEEP" ] && argv+=(--setenv SANDBOX_OUT "$KEEP")
 argv+=(-- "$@")
+
+
+# The ceiling is a cgroup property, so it needs a user systemd scope. Without one the
+# run is unbounded, and that is said out loud rather than implied -- the same way a
+# shared network is announced. `SANDBOX_SCOPE=always|never` is the test seam: a build
+# sandbox has no session bus, so the branch is chosen rather than discovered.
+if [ "$NO_LIMITS" -eq 1 ]; then
+  :
+else
+  case "${SANDBOX_SCOPE:-auto}" in
+    always) use_scope=1 ;;
+    never) use_scope=0 ;;
+    *)
+      if command -v systemd-run >/dev/null 2>&1 && [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+        use_scope=1
+      else
+        use_scope=0
+      fi
+      ;;
+  esac
+  if [ "$use_scope" -eq 1 ]; then
+    # `MemorySwapMax=0` is not decoration: `memory.max` bounds resident pages, and with
+    # swap the kernel moves them out instead of killing the process. Measured -- 1 GiB
+    # touched under a 256 MiB cap survived with swap on, and died with it off.
+    argv=(systemd-run --user --scope --quiet -p "MemoryMax=$MEM" -p "MemorySwapMax=0" -p "TasksMax=$TASKS" -- "${argv[@]}")
+  else
+    note "resource limits unavailable (no systemd-run): this run has no memory or task ceiling"
+  fi
+fi
+
 
 if [ "$PRINT_ARGV" -eq 1 ]; then
   printf '%q ' "${argv[@]}"

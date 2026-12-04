@@ -42,6 +42,31 @@ _: {
     in
     {
       checks = {
+        # The ceiling is a cgroup property on the host, and a build sandbox has no session
+        # bus, so the wrapper's branch is selected through its documented seam rather than
+        # discovered. This asserts the argv it would exec; that the ceiling *holds* was
+        # measured by hand -- 1 GiB touched under a 256 MiB cap is terminated, 64 MiB
+        # passes (ADR-0006) -- because only a host cgroup can prove it.
+        sandbox-limits-applied = mkCheck "limits-applied" ''
+          SANDBOX_SCOPE=always sandbox --print-argv -- true > argv.txt 2> err.txt ||
+            fail "print-argv failed: $(cat err.txt)"
+          grep -q "systemd-run" argv.txt || fail "no scope wrapper"
+          grep -q "MemoryMax=2G" argv.txt || fail "no memory ceiling"
+          grep -q "MemorySwapMax=0" argv.txt || fail "swap is not disabled"
+          grep -q "TasksMax=256" argv.txt || fail "no task ceiling"
+          true
+        '';
+
+        # An unbounded run must say so. A ceiling that silently is not there is the
+        # failure this reports instead.
+        sandbox-limits-absent-noted = mkCheck "limits-absent-noted" ''
+          SANDBOX_SCOPE=never sandbox --print-argv -- true > argv.txt 2> err.txt ||
+            fail "print-argv failed: $(cat err.txt)"
+          grep -q "no memory or task ceiling" err.txt || fail "the unbounded run was silent"
+          if grep -q "systemd-run" argv.txt; then fail "a scope was used despite the seam"; fi
+          true
+        '';
+
         # A write outside scratch must fail AND leave the host untouched; a write
         # to the private /tmp must succeed and vanish.
         sandbox-boundary-writes = mkCheck "boundary-writes" ''

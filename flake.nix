@@ -94,7 +94,6 @@
         ./modules/flake/openspec.nix
         ./modules/flake/sandbox.nix
         ./modules/flake/sandbox-checks.nix
-        ./modules/flake/vm-sandbox.nix
       ];
 
       # One system, because one platform is targeted. A system must be declared here

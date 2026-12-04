@@ -14,11 +14,16 @@ _: {
     let
       sandbox = pkgs.writeShellApplication {
         name = "sandbox";
+        # `systemd` is here for `systemd-run`: the memory and task ceiling is a cgroup
+        # property, set through a user scope. `writeShellApplication` replaces PATH with
+        # these inputs, so an inherited systemd-run is invisible without it -- measured,
+        # and the ceiling silently did not apply.
         runtimeInputs = with pkgs; [
           bubblewrap
           coreutils
           bash
           nix
+          systemd
         ];
         text = builtins.readFile ../../bin/sandbox;
       };
