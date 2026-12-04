@@ -73,6 +73,7 @@ cannot answer a prompt: `termios.error: (25, 'Inappropriate ioctl for device')`.
 from stdin, and the rest of generation runs unattended:
 
 ```sh
+read -rsp "password for <name>: " pw && echo
 printf '%s\n' "$pw" | clan vars set <name> user-password-nixolotl/user-password
 printf '%s\n' "$pw" | clan vars set <name> user-password-root/user-password
 clan vars generate <name>

@@ -34,8 +34,10 @@
   # `clan templates apply disk ext4-single-disk <name> --set mainDisk <by-id>` applies
   # one to this machine.
 
-  # The one sops convention every machine shares: a machine without disk encryption
-  # keeps its own age key here in plaintext (docs/milestone.md). Without this line a
+  # The no-encryption branch of a deferred decision: until disk encryption is chosen, a
+  # machine keeps its own age key here in plaintext (docs/milestone.md). Choosing it
+  # replaces this source with that machine's encrypted key, so this line moves with the
+  # decision rather than settling it. Without this line a
   # machine created from the template evaluates with `sops.age.keyFile = null`, and the
   # build fails blaming sops rather than the missing line.
   sops.age.keyFile = "/var/lib/sops-nix/key.txt";

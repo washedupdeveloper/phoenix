@@ -15,8 +15,9 @@ generate its vars, run the gate, deploy — nothing else touched, nothing resear
 no step that works only because someone remembered it. The machines below are the test
 of that readiness, not the work itself.
 
-Two machines, all declared in this flake, all built by `nix flake check`, and all
-reachable over SSH with their own secrets:
+Two machines, both declared in this flake and both built by `nix flake check`.
+Reachability over SSH with their own secrets is the intent, and only `workstation`
+has been exercised — `thinkpad` does not exist yet:
 
 | machine | architecture | what it is |
 | --- | --- | --- |
@@ -30,8 +31,10 @@ It has been rehearsed rather than assumed (2026-12-04). A machine created by cop
 generated unattended built `nixos-system-<name>` in 20 seconds once a placeholder
 `fileSystems` stood in for the installer's report.
 
-The rehearsal found four things the procedure did not say, and all four are now fixed
-there and in the template: a machine needs its public key at
+The rehearsal found four things the procedure did not say. Three are now in the
+procedure below; the fourth — the sops key path every machine shares — is in the
+template, because a machine cannot evaluate at all without it. A machine needs its
+public key at
 `sops/machines/<name>/key.json` before any var can be encrypted; the two password
 generators prompt, so they must be seeded from stdin (`termios.error` otherwise); the
 template did not carry the fleet's `sops.age.keyFile`, so a fresh machine failed with a
