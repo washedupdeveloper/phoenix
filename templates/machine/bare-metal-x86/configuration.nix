@@ -28,11 +28,9 @@
     efi.canTouchEfiVariables = true;
   };
 
-  # Partitioning and disk encryption are deliberately absent -- both are deferred
-  # items in docs/milestone.md, decided with the hardware in hand. If you reach for
-  # disko, `clan templates list` also shows its disk templates, and
-  # `clan templates apply disk ext4-single-disk <name> --set mainDisk <by-id>` applies
-  # one to this machine.
+  # The disk layout, including the LUKS root, lives in `disko.nix` beside this file.
+  # Only its `device` line needs the machine; everything else is decided here.
+  imports = [ ./disko.nix ];
 
   # Where the machine sits. `parent` must name a device or machine in `topology.nix`
   # and `network` must be one it defines; both are asserted. No address: a DHCP lease

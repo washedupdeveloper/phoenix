@@ -3,6 +3,9 @@
 
   inputs = {
     nixpkgs.follows = "clan-core/nixpkgs";
+    # Pinned to the copy clan-core already carries: disko reads `disko.devices`
+    # from the machine config at install, so the schema has to match the CLI.
+    disko.follows = "clan-core/disko";
     clan-core = {
       url = "git+https://git.clan.lol/clan/clan-core";
       inputs.flake-parts.follows = "flake-parts";

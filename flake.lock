@@ -541,6 +541,10 @@
         "agentic-council": "agentic-council",
         "clan-core": "clan-core",
         "devshell": "devshell",
+        "disko": [
+          "clan-core",
+          "disko"
+        ],
         "flake-parts": "flake-parts",
         "git-hooks": "git-hooks",
         "hermes-agent": "hermes-agent",

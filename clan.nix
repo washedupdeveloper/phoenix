@@ -104,6 +104,7 @@
       roles.default.extraModules = [
         ./modules/home/default.nix
         inputs.nix-topology.nixosModules.default
+        inputs.disko.nixosModules.default
       ];
     };
 
