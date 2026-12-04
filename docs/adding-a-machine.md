@@ -79,14 +79,24 @@ cannot answer a prompt: `termios.error: (25, 'Inappropriate ioctl for device')`.
 from stdin, and the rest of generation runs unattended:
 
 ```bash
-read -rsp "password for <name>: " pw || exit 1
+m=thinkpad                                  # the machine's name
+u=nixolotl                                  # the account's generator name
+read -rsp "password for $u: " pw || exit 1
 echo
-printf '%s\n' "$pw" | clan vars set <name> user-password-<user>/user-password
-printf '%s\n' "$pw" | clan vars set <name> user-password-root/user-password
-clan vars generate <name>
+printf '%s\n' "$pw" | clan vars set "$m" "user-password-$u/user-password"
+read -rsp "root password for $m: " pw || exit 1
+echo
+printf '%s\n' "$pw" | clan vars set "$m" user-password-root/user-password
 unset pw
+clan vars generate "$m" || exit 1
 git add vars/
 ```
+
+A key invented before the machine exists only rehearses the build — the installed machine
+cannot decrypt vars encrypted to it. Once step 8 has registered the real key, delete the
+rehearsal vars and generate again (`rm -rf "vars/per-machine/$m" && clan vars generate
+"$m"`), then commit. A machine left on vars generated against a throwaway key boots
+without its secrets.
 
 Not optional, and not only the state version: `sshd-with-certs` gives the machine an SSH
 host key and `users` a password hash, and the toplevel will not build without them — the
