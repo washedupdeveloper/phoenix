@@ -76,3 +76,28 @@ escrow and deriving its public half gives `age1h9za8…`, byte-identical to
 Two things this does not fix. `sops/secrets/` implied a deployable secret where this is a
 backup, which is why it moved. And the gate cannot verify an escrow: decryption needs a key
 the gate must not hold, so the check is manual and documented instead of automated.
+
+## Addendum 2, 2026-12-04: the link this repository cannot close
+
+`workstation` is a WSL guest. Its root filesystem is a virtual disk file on `C:`, so LUKS on
+the guest would encrypt a file inside another filesystem — it protects nothing that the host
+disk does not already protect. The chain for that machine is:
+
+```text
+C: (BitLocker?) → the WSL virtual disk → ~/.config/sops/age/keys.txt (the user key)
+  → sops/escrow/workstation.age → /var/lib/sops-nix/key.txt → every var
+```
+
+Two links were tightened here: the user key file was mode 644 and is now 600, and the escrow
+was stale and is now the live key, verified. The first link is outside the flake. Reading it
+needs Administrator:
+
+```powershell
+Get-BitLockerVolume -MountPoint 'C:' | Select-Object ProtectionStatus, EncryptionPercentage
+```
+
+`ProtectionStatus` must be `On`. If it is `Off`, the user key and the machine key sit in the
+clear on a disk that leaves the house with the laptop, which is the same problem this ADR
+fixed for bare metal. Enabling it is a Windows action with a recovery key to escrow, not a
+change to this repository — and it is the only remaining unencrypted copy of the fleet's root
+of trust.

@@ -64,7 +64,9 @@ preference to re-litigate:
   Every bare-metal machine gets its layout from `disko.nix` beside its configuration, `/boot`
   stays a plain ESP, and the age key at `/var/lib/sops-nix/key.txt` now sits inside the
   encrypted volume. TPM2 enrolment and a sops-stored recovery key are the follow-up, not this
-  step.
+  step. `workstation` is outside that: it is a WSL guest on `C:`, so its key's safety is the
+  host disk's encryption, and `docs/adr/0007-encrypted-root.md` carries the command to check
+  it.
 
 ## What is already in place
 
