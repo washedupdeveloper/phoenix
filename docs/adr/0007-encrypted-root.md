@@ -59,3 +59,20 @@ image containing the keys, so if it is ever enabled it belongs on the encrypted 
   companion in its closure.
 - The disko module is inert where no layout is declared: `workstation` has no `disko.devices`
   entry, no luks device and no fileSystems, and still builds.
+
+## Addendum, 2026-12-04: the escrow was stale
+
+The committed copy of the machine's private key (`sops/secrets/workstation-age.key`, since
+moved to `sops/escrow/`) decrypted to `age1mykgezh…`, not to the machine's
+`age1h9za8…`. It was an older workstation key. It opened the existing var ciphertexts —
+they name it as a recipient — so it looked correct while being unable to restore the machine
+it claimed to describe.
+
+Replaced with the live key, encrypted to the two user keys, and verified: decrypting the
+escrow and deriving its public half gives `age1h9za8…`, byte-identical to
+`sops/machines/workstation/key.json`. The procedure and that verification live in
+`sops/escrow/README.md`.
+
+Two things this does not fix. `sops/secrets/` implied a deployable secret where this is a
+backup, which is why it moved. And the gate cannot verify an escrow: decryption needs a key
+the gate must not hold, so the check is manual and documented instead of automated.
