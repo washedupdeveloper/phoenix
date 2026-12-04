@@ -60,11 +60,29 @@ and has no account or dotfiles; `test_there_is_one_home_per_machine` fails.
 Neither nixpkgs.hostPlatform nor the legacy option nixpkgs.system has been set.` —
 which reads like a missing setting, not an untracked file.
 
-**4. Generate its vars — this blocks the build.** `clan vars generate <name>`, then
-`git add vars/`. Not optional, and not only the state version: `sshd-with-certs`
-gives the machine an SSH host key and `users` a password hash, and the toplevel will
-not build without them — the gate reports `error: File 'ssh.id_ed25519.pub' at
-'per-machine/pi/openssh' does not exist.` at `checks.x86_64-linux.nixos-<name>`.
+**4. Register the machine's key, then generate its vars — both block the build.**
+
+Before a var can be encrypted, clan needs the machine's own public key at
+`sops/machines/<name>/key.json`: a one-element list,
+`[{"publickey":"age1…","type":"age"}]`. The key is minted on the machine at install and
+registered by `clan secrets machines add`; a machine with `vars/` but no key file fails
+generation with a message that names sops, not the missing file.
+
+Two generators — `user-password-nixolotl` and `user-password-root` — **prompt**, and a pipe
+cannot answer a prompt: `termios.error: (25, 'Inappropriate ioctl for device')`. Seed them
+from stdin, and the rest of generation runs unattended:
+
+```sh
+printf '%s\n' "$pw" | clan vars set <name> user-password-nixolotl/user-password
+printf '%s\n' "$pw" | clan vars set <name> user-password-root/user-password
+clan vars generate <name>
+git add vars/
+```
+
+Not optional, and not only the state version: `sshd-with-certs` gives the machine an SSH
+host key and `users` a password hash, and the toplevel will not build without them — the
+gate reports `error: File 'ssh.id_ed25519.pub' at 'per-machine/<name>/openssh' does not
+exist.` at `checks.x86_64-linux.nixos-<name>`.
 
 `vars/per-machine/<name>/` is what the generators wrote — `clan vars list <name>` is the
 list, not this page. They are **sops/age-encrypted at rest**, so committing `vars/` is
@@ -73,9 +91,12 @@ cannot. At rest means **for the repository** — a machine without disk encrypti
 its own age key in plaintext at `/var/lib/sops-nix/key.txt`, so the store protects the
 Git host and the backups, not a stolen disk ([`milestone.md`](./milestone.md)).
 
-Skipping `state-version` is the quieter failure: the machine takes nixpkgs' current
-release (`26.11`) instead of the fleet's `26.05`, and `stateVersion` must never move on
-an existing machine.
+`state-version` is frozen at creation, not tracked: generation writes the release the flake
+pins *at that moment* (`26.11` today), and the machine reads the var rather than
+`lib.version`, so editing the file changes the config and a later bump cannot move an
+existing machine. A new machine therefore need not equal an older one — `26.05` and `26.11`
+are both correct, each pinned where it was installed. Measured: a rehearsal machine on this
+flake generated `26.11`, read back `26.11`, and read `26.05` after the var was edited.
 
 **5. Give it a place in the topology.** Not in `topology.nix`, which holds the
 non-NixOS devices (router, Windows host, uplink); machines are derived from their own
@@ -121,6 +142,13 @@ Assertions in `tests/unit/*.nix` go over `named` (every machine) or `hmUsers` (e
 home) with `expected = true`, or as a `subtractLists` against the declared set with
 `expected = [ ]` — never against a literal list, which fails the next machine *for
 existing* and whose obvious fix disables the assertion for the machine just added.
+
+A bare-metal machine **cannot pass the gate before its hardware report exists**: `fileSystems`
+comes from `nixos-generate-config` on the target, and without it the build stops at
+`The 'fileSystems' option does not specify your root file system` — an assertion that is not
+in the table below, because no assertion in this repository can see a disk. Run step 8 first,
+or supply a placeholder `fileSystems."/"` to rehearse the rest of the path; the rehearsal
+that proved this procedure built `nixos-system-<name>` in 20 s once the placeholder was in.
 
 **8. Getting it onto a disk.** `clan machines init-hardware-config <name> --target-host
 root@<ip>` writes the hardware report into the machine directory, then `clan machines

@@ -34,6 +34,12 @@
   # `clan templates apply disk ext4-single-disk <name> --set mainDisk <by-id>` applies
   # one to this machine.
 
+  # The one sops convention every machine shares: a machine without disk encryption
+  # keeps its own age key here in plaintext (docs/milestone.md). Without this line a
+  # machine created from the template evaluates with `sops.age.keyFile = null`, and the
+  # build fails blaming sops rather than the missing line.
+  sops.age.keyFile = "/var/lib/sops-nix/key.txt";
+
   # Where the machine sits. `parent` must name a device or machine in `topology.nix`
   # and `network` must be one it defines; both are asserted. No address: a DHCP lease
   # is 3 hours and the recorded one would be stale (docs/adr/0002).

@@ -15,13 +15,31 @@ generate its vars, run the gate, deploy — nothing else touched, nothing resear
 no step that works only because someone remembered it. The machines below are the test
 of that readiness, not the work itself.
 
-Three machines, all declared in this flake, all built by `nix flake check`, and all
+Two machines, all declared in this flake, all built by `nix flake check`, and all
 reachable over SSH with their own secrets:
 
 | machine | architecture | what it is |
 | --- | --- | --- |
 | `workstation` | `x86_64-linux` | Already exists: a WSL guest on the Windows host, self-managed, no `deploy` block. It keeps the services it has today. |
 | `thinkpad` | `x86_64-linux` | A bare-metal laptop, switched locally, secrets in sops on disk. It carries mycelium, power and suspend settings, fingerprint login, file sync and the devshell toolchain — not just boot, an account and dotfiles. Disk encryption is deliberately not in the first install; that decision is the owner's and is deferred, below. |
+
+### Readiness, rehearsed
+
+It has been rehearsed rather than assumed (2026-12-04). A machine created by copying
+`templates/machine/bare-metal-x86`, declared with `tags = [ "<name>" ]`, given a key and
+generated unattended built `nixos-system-<name>` in 20 seconds once a placeholder
+`fileSystems` stood in for the installer's report.
+
+The rehearsal found four things the procedure did not say, and all four are now fixed
+there and in the template: a machine needs its public key at
+`sops/machines/<name>/key.json` before any var can be encrypted; the two password
+generators prompt, so they must be seeded from stdin (`termios.error` otherwise); the
+template did not carry the fleet's `sops.age.keyFile`, so a fresh machine failed with a
+sops error that named neither the file nor the line; and the gate cannot pass before the
+hardware report exists, because `fileSystems` comes from the installer.
+
+What stays unproven is unchanged: a machine that actually runs. Deploy, boot, fingerprint
+login, suspend and file sync are exercised by the hardware, not the gate.
 
 Decisions taken with the target. Each one is a constraint on the work below, not a
 preference to re-litigate:
