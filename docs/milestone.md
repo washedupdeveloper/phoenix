@@ -60,10 +60,11 @@ preference to re-litigate:
   requests with that job required before merge.
 - **A service that needs a secret becomes a clan service with its own vars generator**,
   declared per machine.
-- **Disk encryption is an open decision, not a settled one.** It is deliberately absent
-  from the first install, and the deferred entry below carries the consequence it leaves
-  behind and the shape it will take when the owner decides. Nothing here should be read as
-  a promise that a machine's disk is protected.
+- **Disk encryption is decided: a LUKS root, passphrase at boot** ([`adr/0007`](./adr/0007-encrypted-root.md)).
+  Every bare-metal machine gets its layout from `disko.nix` beside its configuration, `/boot`
+  stays a plain ESP, and the age key at `/var/lib/sops-nix/key.txt` now sits inside the
+  encrypted volume. TPM2 enrolment and a sops-stored recovery key are the follow-up, not this
+  step.
 
 ## What is already in place
 
@@ -191,21 +192,14 @@ of this infrastructure. Restoring it is `docs/platform-scope.md`, not a plan kep
 ## Deferred on purpose
 
 - **Disk layout** — disko against hand-installed, for both machines, at hardware time.
-- **Disk encryption, LUKS2 — deferred, not dropped.** The decision is the owner's, and it is
-  deliberately absent from the first install; the consequence is accepted with its size
-  named rather than implied. `sops.age.keyFile` is `/var/lib/sops-nix/key.txt`, so a machine's
-  own age key sits in plaintext on an unencrypted disk beside the ciphertexts in the
-  checkout: a powered-off disk yields the SSH host key, both password hashes, and whatever a
-  later generator adds. The sops store protects the repository and the backups, not a stolen
-  disk. The shape when it lands is fixed by the unlock story rather than by taste — **LUKS2**,
-  because `systemd-cryptenroll` supports only LUKS2 volumes (it stores token metadata in the
-  format's JSON area), with `argon2id` key derivation, 4096-byte sectors on an SSD, a TPM2
-  enrollment bound to PCR 7 so an unattended reboot stays reachable, and a recovery key kept
-  in the sops store. Remember the cost: a firmware update changes PCR 7 and breaks the
-  auto-unlock until it is re-enrolled with that key. Adding it later needs no reinstall —
-  cryptsetup re-encrypts in place — though a rebuild is the cleaner path for a machine that is
-  reproducible from this flake. `pi` is a different answer: no TPM to seal to and no console
-  to type at, so a passphrase gate there would lose to unattended operation.
+- **Disk encryption — decided 2026-12-04, and two pieces of its shape are still open.** The
+  root is LUKS with a passphrase ([`adr/0007`](./adr/0007-encrypted-root.md)); the plaintext
+  key on a stolen disk is no longer the fleet's root of trust. Not built yet: **TPM2
+  enrolment bound to PCR 7**, so an unattended reboot stays reachable (at the cost that a
+  firmware update breaks it until re-enrolled) and **a recovery key in the sops store** rather
+  than one typed at install. Both are additional key slots on the same volume, so neither
+  needs a reinstall. `docs/adding-a-machine.md` documents the manual recovery step meanwhile.
+  `pi` is a different answer: no TPM to seal to and no console to type at.
 - **Backups.** Offered as the Pi's first job and not chosen: the Pi is a peer first.
 - **The Pi's growth path.** The stated intention is that it eventually manages the home
   network (DNS and its neighbours). Building for that now would be a guess, and the

@@ -5,8 +5,8 @@
 # `device` is the only line that needs the hardware: take it from `ls -l /dev/disk/by-id`
 # on the target. A path like /dev/sda is not stable across reboots and must not be used.
 #
-# The passphrase is asked for at install and never stored: disko prompts, and no
-# passwordFile is set here, so nothing in the repository can decrypt the disk.
+# No passphrase is stored here: disko asks at install, and nothing in the repository can
+# open the disk.
 {
   disko.devices.disk.main = {
     type = "disk";
@@ -33,8 +33,8 @@
           content = {
             type = "luks";
             name = "cryptroot";
-            # Trim passes through: without it an SSD's write amplification is the
-            # price of encryption, and the discard leak is already public on this disk.
+            # Trim passes through: without it an SSD's write amplification is the price
+            # of encryption, and the discard leak is already public on a local disk.
             extraOpenArgs = [ "--allow-discards" ];
             content = {
               type = "filesystem";

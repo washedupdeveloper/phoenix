@@ -34,6 +34,10 @@ leave the derived lines alone. A laptop that reaches the network only over wifi 
 `interfaces.wlan0` instead of `eth0`; the name is descriptive, and the gate asserts
 only that the *network* exists.
 
+`disko.nix` sits beside `configuration.nix` and is imported by it: the ESP, the LUKS root and
+the filesystem inside it are decided once for every bare-metal machine, and only `device`
+waits for the hardware ([`adr/0007`](./adr/0007-encrypted-root.md)).
+
 **2. Declare it in `clan.nix`.** One block; `username` is a global `clan.specialArgs`
 entry, so a new machine needs nothing else there:
 
@@ -108,9 +112,11 @@ exist.` at `checks.x86_64-linux.nixos-<name>`.
 `vars/per-machine/<name>/` is what the generators wrote — `clan vars list <name>` is the
 list, not this page. They are **sops/age-encrypted at rest**, so committing `vars/` is
 correct and hand-writing them is not: `state-version` can be emulated, the key material
-cannot. At rest means **for the repository** — a machine without disk encryption keeps
-its own age key in plaintext at `/var/lib/sops-nix/key.txt`, so the store protects the
-Git host and the backups, not a stolen disk ([`milestone.md`](./milestone.md)).
+cannot. At rest means **for the repository**: the machine's own key sits at
+`/var/lib/sops-nix/key.txt` inside the LUKS root
+([`adr/0007`](./adr/0007-encrypted-root.md)), so a powered-off disk yields nothing without
+the passphrase, while the Git host and the backups are protected by the encryption of
+`vars/` itself.
 
 `state-version` is frozen at creation, not tracked: generation writes the release the flake
 pins *at that moment* (`26.11` today), and the machine reads the var rather than
@@ -171,10 +177,14 @@ in the table below, because no assertion in this repository can see a disk. Run 
 or supply a placeholder `fileSystems."/"` to rehearse the rest of the path; the rehearsal
 that proved this procedure built `nixos-system-<name>` in 20 s once the placeholder was in.
 
-**8. Getting it onto a disk.** `clan machines init-hardware-config <name> --target-host
-root@<ip>` writes the hardware report into the machine directory, then `clan machines
-install <name> --target-host root@<ip>` overwrites the target's disk. Both need the
-target reachable over SSH, so something has to be booted first — an installer image or
-the vendor's OS. `clan templates apply disk ext4-single-disk <name> --set mainDisk
-<by-id>` picks a layout once one is chosen; that choice is deferred
-([`milestone.md`](./milestone.md)).
+**8. Getting it onto a disk.** The layout is `machines/<name>/disko.nix`, and its only
+machine-specific line is `device` — take the by-id from the target, never `/dev/sda`. Then
+`clan machines init-hardware-config <name> --target-host root@<ip>` writes the hardware
+report beside it, and `clan machines install <name> --target-host root@<ip>` partitions,
+formats and installs. Both need the target reachable over SSH, so something has to be
+booted first — an installer image or the vendor's OS.
+
+disko asks for the LUKS passphrase; it is stored nowhere in the repository. Add a recovery
+slot while you have the disk open — `cryptsetup luksAddKey` on the root partition — and keep
+that passphrase in the sops store (`clan secrets set luks-recovery-<name>`), never on the
+machine. With both lost the machine is rebuilt from this flake rather than recovered.
