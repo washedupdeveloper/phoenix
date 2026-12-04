@@ -110,9 +110,11 @@ gate reports `error: File 'ssh.id_ed25519.pub' at 'per-machine/<name>/openssh' d
 exist.` at `checks.x86_64-linux.nixos-<name>`.
 
 `vars/per-machine/<name>/` is what the generators wrote — `clan vars list <name>` is the
-list, not this page. They are **sops/age-encrypted at rest**, so committing `vars/` is
-correct and hand-writing them is not: `state-version` can be emulated, the key material
-cannot. At rest means **for the repository**: the machine's own key sits at
+list, not this page. Only the **secret** vars are sops/age-encrypted, so committing `vars/` is
+correct and hand-writing the secret ones is not: `state-version` can be emulated, the key material
+cannot. The public vars — the mycelium address, the SSH public keys, the state version — are plain
+files under `<group>/<name>/value`, which is why a clone shows `26.05` without decrypting
+anything. At rest means **for the repository**: the machine's own key sits at
 `/var/lib/sops-nix/key.txt` inside the LUKS root
 ([`adr/0007`](./adr/0007-encrypted-root.md)), so a powered-off disk yields nothing without
 the passphrase, while the Git host and the backups are protected by the encryption of
