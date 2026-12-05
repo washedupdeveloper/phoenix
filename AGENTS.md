@@ -6,7 +6,7 @@ decisions and the rejected alternatives. This is the part needed *before* editin
 ## Verify
 
 ```bash
-nix flake check --keep-going   # the gate (builds; see below)
+./bin/gate                     # the gate: builds every check (see below)
 nix fmt -- --ci                # formatting only -- treefmt runs nixfmt
 nix develop                    # nixd, statix, deadnix, nixfmt, clan-cli
 ```
@@ -15,14 +15,12 @@ nix develop                    # nixd, statix, deadnix, nixfmt, clan-cli
 treefmt formatters**, so they run on commit and a green `nix fmt` says nothing about
 them.
 
-**The whole gate runs on commit.** The `nix flake check` hook refuses a commit
-unless the linters, the machine toplevel, the topology, the unit groups and the VM
-tests all pass, so nothing is committed unchecked and `nix flake check` is the only
-command needed. The hook is guarded on `NIX_BUILD_TOP` — `nix flake check` runs
-these hooks again through `checks.pre-commit`, so without the guard the gate would
-call itself. Changing the hooks needs `nix develop` to reinstall them.
+**The whole gate runs on commit.** The `gate` hook refuses a commit unless the linters,
+the machine toplevel, the topology, the unit groups and the VM tests all pass. It is
+guarded on `NIX_BUILD_TOP`, because `checks.pre-commit` runs the hooks again, so without
+the guard the gate would call itself. Changing the hooks needs `nix develop` to reinstall them.
 
-`nix flake check` **builds**: `modules/flake/checks.nix` derives `flake.checks` from
+`./bin/gate` **builds**: `modules/flake/checks.nix` derives `flake.checks` from
 `nixosConfigurations`, so every machine's toplevel is built rather than merely
 evaluated. Without it, a machine that evaluates and fails to build would pass — the
 one failure a config repository most needs caught.
@@ -48,7 +46,12 @@ and the two environment requirements the VM tests depend on.
 | `topology.nix` | — | the physical model for nix-topology |
 | `tests/` | per-system | test definitions, imported by `modules/flake/tests.nix` |
 
-The axis is the point. `modules/flake/` is instantiated **once per system** and
+The axis is the point, and it is the whole of the scope model: a setting goes where its
+audience is. Fleet-wide is `modules/clanServices/base-system/`, one machine is
+`machines/<name>/`, several machines is their own `modules/clanServices/<service>/` scoped
+by a clan tag. There is no registry that maps a key to a module. When several machines need
+the same variant, clan's `outputs.moduleForMachine.<name>` is the seam (ADR-0005): a flake
+level module keyed by machine name, resolved before the module system exists. `modules/flake/` is instantiated **once per system** and
 contributes flake outputs; everything else is **per machine**. A per-machine concern
 placed in `modules/flake/` would be evaluated once, for every machine at the same
 time — that mistake is what this split exists to make visible.
@@ -57,6 +60,11 @@ time — that mistake is what this split exists to make visible.
 
 Each of these is a trap that yields a plausible-looking wrong result.
 
+- **The repository is public.** Everything in it must be safe for anyone to read: a secret
+  is a sops envelope in `vars/` or `sops/`, never a value, and `checks.repo-secrets` fails
+  the gate if that stops being true. The keys that open those envelopes — at
+  `/var/lib/sops-nix/key.txt` and `~/.config/sops/age/keys.txt` — are out of scope by the
+  owner's decision: the machine is private, and only the published tree has to be safe.
 - **`nixConfig` stays literal.** Nix reads it before evaluating anything else and
   rejects a `let`-bound value with "expected a set but got a thunk". Keep each
   substituter adjacent to its key.
@@ -73,17 +81,21 @@ Each of these is a trap that yields a plausible-looking wrong result.
   and do not file a port finding from config alone — check whether the unit is even
   running. This is set by the **nixos-wsl pin in `flake.lock`**, not by anything
   here, so a `nix flake update` can change it silently.
-- **A new machine is a tag, not a list.** `user-nixolotl` and `home-manager` are
-  assigned to clan's reserved `all` tag, which every machine carries automatically.
-  Enumerating machines on those instances instead produces one that builds, boots,
-  and has no account or no dotfiles — and nothing says so.
-  `docs/adding-a-machine.md` has the procedure and the assertion that catches each
-  omission.
+- **Services are a tag, not a list.** `user-nixolotl` and `home-manager` are assigned to
+  clan's reserved `all` tag, which every machine carries automatically. Enumerating
+  machines on those instances instead produces one that builds, boots, and has no account
+  or no dotfiles — and nothing says so. `test_every_machine_carries_a_normal_user` and
+  `test_there_is_one_home_per_machine` are what catch it.
 - **The cache lists exist twice** — `flake.nix`'s `nixConfig` for other evaluators,
   `base-system`'s `nix.settings` for this machine. They need not match, but a cache
   added to one and not the other is inert on the machine that needs it.
 
 ## Conventions
+
+- **Commit and PR text is short.** Subject <= 72 chars, no period, imperative; a PR body is
+  at most What / Why / Proof, plus Risk only when merging could break something. No
+  narration, no file-by-file walk of the diff. `git-writing`; `bin/commit-msg` checks it at
+  commit time.
 
 **Priority order when sources disagree:** Clan.lol → flake-parts → Nix3. Clan
 governs, read from the revision pinned in `flake.lock`, not the website. A conflict

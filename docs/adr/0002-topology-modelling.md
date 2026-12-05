@@ -16,12 +16,6 @@
 flake-parts' top level) and redundant, and `nix flake check` does not know the `topology`
 output, so it warned and moved on.
 
-**Rejected.** Restating `nixosConfigurations` — the spelling that broke. Binding mosquitto
-to `0.0.0.0` to satisfy the renderer — service behaviour is not a rendering decision.
-
-**Workaround, asserted.** The renderer coerces a `null` listener address; the machine
-overrides `services.mosquitto.details` alone (not the whole service) with the null case
-named, and `checks.unit-structure` asserts the rendered text, with measured failures for
-each wrong spelling.
+**Rejected.** Restating `nixosConfigurations` — the spelling that broke.
 
 **Cost.** `unknown flake output 'topology'` remains: nix has no category for it.

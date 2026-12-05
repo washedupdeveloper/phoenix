@@ -1,10 +1,10 @@
 # Testing
 
-`nix flake check` is the gate, and the tests are part of it: `modules/flake/tests.nix` contributes to the same `checks` output as `modules/flake/checks.nix` and `modules/flake/nix-topology.nix`. There is no second command.
+`./bin/gate` is the gate, and the tests are part of it: `modules/flake/tests.nix` contributes to the same `checks` output as `modules/flake/checks.nix` and `modules/flake/nix-topology.nix`. There is no second command.
 
 ## Scope
 
-The suite tests **the system**: what it is, what it exposes, what it must never become. Two groups sit outside that and are named for it: `flake` (the flake's own wiring — the two package sets, the devshell, the output set) and `home` (the user's home-manager configuration, which is per-user rather than per-machine). Individual services are deliberately untested: a broker's port or a server's credential belongs to that service and moves with it into its own module and test. `mosquitto` and the Hermes backend are enabled by hand here and expected to leave, so they have no assertions.
+The suite tests **the system**: what it is, what it exposes, what it must never become. Two groups sit outside that and are named for it: `flake` (the flake's own wiring — the two package sets, the devshell, the output set) and `home` (the user's home-manager configuration, which is per-user rather than per-machine). Individual services are deliberately untested: a broker's port or a server's credential belongs to that service and moves with it into its own module and test. The Hermes backend was enabled by hand here and is expected to leave, so it has no assertions in this suite.
 
 ## Three tiers
 
@@ -16,9 +16,9 @@ The suite tests **the system**: what it is, what it exposes, what it must never 
 
 The tier is chosen by what an assertion *needs*, not by what is convenient. **Python is the price of the third tier and nothing else**: a `testScript` is the only place this suite needs an imperative language, so an assertion that can be made against a rendered file must not boot a machine to look at it. Reach for `unit` first, then `build`, and keep `e2e` for the residue — a daemon parsing its own config, a socket being open, a command succeeding.
 
-**Two platforms, and not every tier runs on both.** `systems` declares `x86_64-linux` (the WSL guest) and `aarch64-linux` (the Pi), so every `perSystem` output exists twice and `checks.aarch64-linux` carries the unit, build and topology groups. The VM tier does not: `runNixOSTest` boots a QEMU guest *of the system under test*, so the aarch64 leg would be qemu-user running qemu-system-aarch64 — nested emulation, minutes per test, and no claim about a Pi that qemu-user cannot establish anyway. `modules/flake/tests.nix` gates `e2e-*` behind `pkgs.stdenv.hostPlatform.isx86_64`, and that gate is the only place the tier differs.
+**One platform.** `systems` declares `x86_64-linux` (the WSL guest), so every `perSystem` output exists once. `modules/flake/tests.nix` still gates `e2e-*` behind `pkgs.stdenv.hostPlatform.isx86_64`; that gate is the seam a second platform would have to be reasoned about at, because `runNixOSTest` boots a QEMU guest *of the system under test* and a foreign platform would need that re-examined rather than merely declared.
 
-Which command proves what follows from it: `nix flake check` builds the checks of the **current** system only, and `nix flake check --all-systems` builds the other leg. The aarch64 leg is **not gated**: no run builds it, and the local command above does not either. It remains available — the builder on this host is `boot.binfmt.emulatedSystems = [ "aarch64-linux" ]` in `machines/workstation/configuration.nix` (qemu-user under binfmt_misc, registered by `systemd-binfmt` from `/etc/binfmt.d/nixos.conf`) and CI turns it on by adding `--all-systems` to `gate.yml`. Measured cost on this host: the same rebuilt check takes **8.3 s native against 8.6 s emulated**, because that leg is evaluation and trivial builders; a compiling aarch64 build pays for the emulation in full, which is the second reason the VM tier stays off it.
+Which command proves what follows from it: `nix flake check` builds the checks of the **current** system, and with one declared system `--all-systems` adds nothing. Adding a platform is three edits — declare it in `systems`, aim a machine or template at it, and decide whether its `e2e` tier can boot — and `docs/platform-scope.md` is the procedure.
 
 ### Unit — what the configuration *says*
 
@@ -26,11 +26,11 @@ Which command proves what follows from it: `nix flake check` builds the checks o
 
 | Group | What it pins |
 | --- | --- |
-| `system` (6) | state version, host name, timezone, locale, keymap, host platform, and that every machine runs on a declared system |
+| `system` (7) | state version, host name, timezone, locale, keymap, host platform, and that every machine runs on a declared system |
 | `ports` (4) | the declared exposure set is exactly `tcp/22` and `udp/5353`, the sshd listener and its firewall rule agree, and sshd is the only bare TCP port |
 | `security` (8) | key-only SSH, root passwords prohibited, every password hash vars-backed, no empty passwords, `mutableUsers` off, sudo wheel-only and passwordless, no insecure packages permitted |
 | `integrity` (3) | no nixpkgs assertion fails, no nixpkgs warning is emitted, the firewall is declared on |
-| `structure` (4) | every machine declares its guest relationship, appears in the topology, and references only defined networks; every mosquitto listener renders an address, `[::]` included — the extractor interpolates a `nullOr str` default and dies on it, so the value is asserted rather than left to the evaluator |
+| `structure` (4) | every machine declares its guest relationship, appears in the topology, and references only defined networks |
 | `clan` (8) | deployability — see below |
 | `flake` (10) | the flake's own wiring — see below |
 | `home` (13) | the user's home-manager configuration — see below |
@@ -114,7 +114,7 @@ Secrets in the store or a committed file are covered by `gitleaks` in the pre-co
 
 ## The gate and the git hooks
 
-`nix flake check` is the only command needed, and it runs on every commit. It covers everything: `checks.nix` builds each machine's toplevel, `nix-topology.nix` builds the diagram, `tests.nix` contributes the unit, build and e2e checks, and `checks.pre-commit` runs the lint hooks. A commit is refused unless all of it passes.
+`./bin/gate` is the only command needed, and it runs on every commit. It covers everything: `checks.nix` builds each machine's toplevel, `nix-topology.nix` builds the diagram, `tests.nix` contributes the unit, build and e2e checks, and `checks.pre-commit` runs the lint hooks. A commit is refused unless all of it passes.
 
 The pre-commit hook that invokes it is guarded, and the guard is load-bearing:
 
@@ -142,7 +142,7 @@ The lint hooks run twice per commit — once directly, once inside the gate; sec
 ## Running them
 
 ```console
-nix flake check                                 # everything, including the VM tests
+./bin/gate                                      # everything, including the VM tests
 nix build .#checks.x86_64-linux.ports           # one unit group, milliseconds
 nix build .#checks.x86_64-linux.build-etc       # one build group, seconds
 nix build .#checks.x86_64-linux.e2e-home        # one e2e test, minutes

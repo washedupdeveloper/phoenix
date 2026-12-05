@@ -1,26 +1,7 @@
 # Recommendations
 
-Forward-looking changes for the `phoenix` flake, in priority order: Clan.lol, flake-parts, Nix3. Checked
-against the pinned option declarations (clan-core, nix-topology, flake-parts, devshell, git-hooks.nix) and
-clan-core's `templates/clan/flake-parts/`; doc-sourced claims name the file. Verified-and-unchanged items sit
-under "Considered and rejected".
-
-## Applied on this branch
-
-| # | Change |
-| --- | --- |
-| 1 | `modules/flake/nix-topology.nix` pointed `topology.modules` at `config.nixosConfigurations`, which does not exist in that scope, so the whole output failed to evaluate. Repointed at the root `topology.nix`, which nothing imported. |
-| 2 | Filled out the topology: uplink, home router, Windows host with its wired NIC and Hyper-V switch, the WSL machine as its guest, both networks. |
-| 3 | `perSystem.clan.pkgs = pkgs` so clan's internal instantiations use the devshell's pkgs; dropped a redundant nix-topology overlay. |
-| 4 | Added `description` and a `nixConfig` carrying the binary caches and `pipe-operators`. |
-| 5 | Stopped tracking the generated `.pre-commit-config.yaml`; ignored `result-*`. |
-| 6 | Collapsed duplicate inputs (34 → 24 lock nodes) and added `checks.<system>.topology`. |
-| 7 | Dropped the hand-copied DHCP addresses from the topology and renamed the guest interface `wsl0` → `eth0`: the lease is 3 h and mirrored networking gives the guest the host's address, so both values were stale or duplicated. See [ADR-0002](./adr/0002-topology-modelling.md). |
-| 8 | Worked around nix-topology's mosquitto extractor (`l.address or "[::]"` never fires on a `null` default) by rebuilding the rendered `details` null-safely under `mkForce`, and asserted the result in `checks.unit-structure`. `toString null` would have rendered `:1883`, so the null case is named rather than coerced. See [ADR-0002](./adr/0002-topology-modelling.md) decision D. |
-
-Row 6 makes `nixos-wsl`, `devshell`, `git-hooks`, `nix-topology`, clan-core's `flake-parts` and `treefmt-nix`
-follow the pinned `nixpkgs`; each followed node sat at the same revision, so nothing changed about what any
-input evaluates with. The one remaining duplicate, `flake-compat`, is two different upstream repos.
+Forward-looking changes for the `phoenix` flake, in priority order: Clan.lol, flake-parts, Nix3.
+Verified-and-unchanged items sit under "Considered and rejected".
 
 ## 1. Clan.lol
 
@@ -41,16 +22,9 @@ input evaluates with. The one remaining duplicate, `flake-compat`, is two differ
   the role option's docs still show the string form, so the docs lag the code. Do not "correct" the paths.
 - **1.5 Add per-machine `description`.** `inventory.machines.<name>` also takes `description` and `icon`, both
   feeding the CLI and UI; a description per machine cheaply improves `clan machines list`.
-- **1.6 Give future machines a `deploy.targetHost`.** Per ADR-0001, restated because it is the first thing
-  forgotten: a remote machine needs `deploy.targetHost` (and `deploy.buildHost` if built elsewhere) before
-  `clan deploy` has anything to do. `workstation` correctly has none — it is self-managed.
-- **1.7 Consider `clan.templates` for the machine skeleton.** Standing up the Pi or the ThinkPad becomes
-  `clan template` instead of copying `machines/workstation/configuration.nix` by hand and forgetting the
-  `nix-topology` import. Do it with the second machine.
 - **1.8 Run the clan CLI against the flake.** `clan machines list`, `clan vars list workstation`,
   `clan vars generate workstation` — the last should be a no-op on a settled machine; a diff means generators
-  and committed `vars/` have drifted. ADR-0001's possibly-stale `root-password/` and `mycelium/` trees are
-  resolved: neither exists in the working tree and neither was ever tracked.
+  and committed `vars/` have drifted.
 - **1.9 clan-core's `module.input` doc contradicts its resolver.** The `defaultText` says `null` means "the
   module is local", but the resolver treats `null` as clan-core (`if moduleSpec.input == null then
   { clan.modules = clanCoreModules; } else ...`); setting it to `null` on the local `base-system` fails with
@@ -59,10 +33,10 @@ input evaluates with. The one remaining duplicate, `flake-compat`, is two differ
 
 ## 2. flake-parts
 
-- **2.1 Add `aarch64-linux` to `systems` when the Pi exists.** `systems` is a build contract — every
-  `perSystem` output must evaluate for each entry and `nix flake check --all-systems` builds them — so
-  `x86_64-linux` is alone: the only architecture with a machine behind it. `inputs.systems`
-  (`github:nix-systems/default/future-26.11`) would bring ~11 systems including darwin. Stay explicit.
+- **2.1 `aarch64-linux` is closed, not pending.** `systems` is a build contract — every
+  `perSystem` output must evaluate for each entry — and `x86_64-linux` is alone because it is
+  the only architecture with a machine behind it. Restoring arm64:
+  `docs/platform-scope.md`. Stay explicit; `inputs.systems` would bring ~11 platforms.
 - **2.2 Keep `perSystem.devshells` lowercase.** devshell declares the lowercase option and maps it to
   `devShells` itself; renaming bypasses the mapping and loses `devshell.startup` and `devshell.env`.
 - **2.3 One module per concern under `modules/` is the right shape.** flake-parts takes plain `imports`,
@@ -80,10 +54,9 @@ input evaluates with. The one remaining duplicate, `flake-compat`, is two differ
   prints `warning: unknown flake output '...'` and is skipped — the lesson from the topology bug, and why
   `checks.<system>.topology` exists. `clan`/`clanInternals` are clan's own; pair future outputs with a check.
 - **3.2 `nix flake check --all-systems` once a second system is declared**, in CI: it exercises the `systems` list.
-- **3.3 Keep floating on `nixos-wsl`.** It tracks a branch, and the weekly refresh job that advanced and
-  verified it (`caveman`, `hermes-agent`; removed with the Hermes provisioning) is gone, so floating is
-  manual: `nix flake update nixos-wsl` then `nh os switch`. A tag stops surprise changes and surprise fixes;
-  this input ships fixes.
+  With one declared platform it is the same work as the plain command.
+- **3.3 Keep floating on `nixos-wsl`.** It tracks a branch and ships fixes, so a tag would stop both the
+  surprises and the repairs. Floating is manual now: `nix flake update nixos-wsl` then `nh os switch`.
 - **3.4 `nix fmt` is wired; add a pre-push drift hook.** treefmt provides `formatter` and `checks.treefmt`
   (named `treefmt`, not `formatting` — verified in `checks.x86_64-linux`), and the pre-commit hook runs it on
   staged files. A pre-push `nix fmt -- --fail-on-change` catches drift in files written but never staged.
@@ -117,10 +90,11 @@ input evaluates with. The one remaining duplicate, `flake-compat`, is two differ
 | --- | --- |
 | Rename `perSystem.devshells` to `devShells` | devshell maps the lowercase option into `devShells` itself; renaming loses `devshell.startup`/`devshell.env`. |
 | Change `extraModules` from paths to strings | The string form is the deprecated one and warns at eval time. |
-| Add `aarch64-linux` now | No machine for it; `systems` is a build contract, not a wish list. |
 | `inputs.nix-systems` for `systems` | Pulls ~11 systems including darwin for a homelab. |
 | Replace clan-core's channel-tarball nixpkgs with `github:NixOS/nixpkgs/nixos-unstable` | Clan's published guidance is to follow clan-core; see 3.7. |
-| File the nix-topology mosquitto bug upstream | Fixed locally instead: the workaround is eight lines under `mkForce` and `checks.unit-structure` pins it, so an upstream fix buys a deletion rather than a capability. Reproduce it in one `nix eval` if it ever needs reporting. |
+| Import `den` for aspects | Den's `nix/lib/fx.nix`, `nix/lib/schema.nix` and `nix/flake-packages.nix` call `builtins.fetchTarball`, so evaluating a Den-importing flake fetched seven `gen-*`/`nix-effects` archives from GitHub while `flake.lock` gained one node. It also sets `systems = den.systems`, re-enabling eight closed platforms, and adds a `denful` output no check verifies. The aspect idea is kept natively; see [ADR-0004](./adr/0004-den-and-gen.md). |
+| Adopt Gen's `terminals.nixos` or `den.hosts` | Both generate `nixosConfigurations`, which Clan owns. A second generator is a `defined multiple times` error, not a merge. |
+| Report Den's eval-time `fetchTarball` upstream | Worth knowing, not worth a report: it is how Den composes itself, not a defect it would fix. Recorded here and in ADR-0004 instead. |
 | Collapse `flake-compat` | Two different upstream repositories (`NixOS/flake-compat`, `edolstra/flake-compat`), so there is nothing to follow. |
 | Re-add `typos` to the pre-commit hooks | The existing block was `enable = false` with empty settings. If wanted, enable it properly and expect to build a word list. |
 | Replace `nil` with `nixd` in the pre-commit hooks | git-hooks.nix ships a `nil` hook and no `nixd` hook; `nixd` is in the devshell, but a custom hook buys a lint `statix` and `deadnix` largely cover. |

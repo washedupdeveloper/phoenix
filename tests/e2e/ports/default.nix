@@ -30,6 +30,8 @@
     # Cannot be omitted: the module system resolves `username` from `_module.args`
     # and errors when absent, so the `mkIf (username != null)` guard is unreachable.
     _module.args.username = "nixolotl";
+    # A test VM switches nothing: no flake to pin, so the path is null.
+    _module.args.flakePath = null;
     users.users.nixolotl = {
       isNormalUser = true;
       group = "nixolotl";

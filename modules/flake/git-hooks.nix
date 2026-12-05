@@ -24,16 +24,44 @@
             # Do not remove it.
             flake-check = {
               enable = true;
-              name = "nix flake check";
+              name = "gate";
               entry = ''
-                sh -c 'if [ -n "$NIX_BUILD_TOP" ]; then exit 0; fi; command -v nix >/dev/null || { echo "nix is not on PATH -- run git from the devshell (nix develop)" >&2; exit 1; }; exec nix flake check'
+                sh -c 'if [ -n "$NIX_BUILD_TOP" ]; then exit 0; fi; command -v nix >/dev/null || { echo "nix is not on PATH -- run git from the devshell (nix develop)" >&2; exit 1; }; exec ./bin/gate'
               '';
               language = "system";
               pass_filenames = false;
               stages = [ "pre-commit" ];
             };
 
+            # The message standard, checked where it is written rather than in review.
+            commit-msg = {
+              enable = true;
+              name = "commit-msg";
+              entry = "bin/commit-msg";
+              language = "system";
+              stages = [ "commit-msg" ];
+            };
+
             check-added-large-files.enable = true;
+
+            # Hygiene: checks that belong to the commit rather than to this
+            # project. Nothing here parses phoenix's own content -- those rules are
+            # unit checks in `tests/unit/`, where a failure can explain itself.
+            #
+            # The catalogue renames several hooks relative to pre-commit upstream,
+            # and a wrong name fails with "accessed but has no value defined" rather
+            # than "unknown hook". Note the plural: the hook is `mixed-line-endings`,
+            # its binary is `mixed-line-ending`.
+            mixed-line-endings = {
+              enable = true;
+              args = [ "--fix=lf" ];
+            };
+
+            trim-trailing-whitespace.enable = true;
+            end-of-file-fixer.enable = true;
+            check-merge-conflicts.enable = true;
+            check-case-conflicts.enable = true;
+            detect-private-keys.enable = true;
 
             deadnix = {
               enable = true;

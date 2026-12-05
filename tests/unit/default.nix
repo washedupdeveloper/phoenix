@@ -86,22 +86,15 @@ let
   # discovery; the same numbers are commented on the tests that use them.
   myceliumTcpPorts = [ 9651 ];
 
+  # The scope lattice is a pure library, so its group imports it directly. The
+  # registry is imported for the same reason: a test that read the collector would
+  # need a machine, and ranking is what this group is about.
+
   # --------------------------------------------------------------------------
   # clan deployability helpers
   # --------------------------------------------------------------------------
   deployableMachines = builtins.attrNames (clanInternals.machines.${builtins.head systems} or { });
 
-  # Every machine that enables mosquitto, with the service nix-topology renders for
-  # it -- read from the evaluated topology so the assertion sees what the diagram
-  # sees, not what the machine config says.
-  mosquitto = lib.concatMap (
-    m:
-    lib.optional (m.config.services.mosquitto.enable or false) {
-      inherit (m) name;
-      listeners = m.config.services.mosquitto.listeners or [ ];
-      rendered = m.config.topology.nodes.${m.name}.services.mosquitto or { };
-    }
-  ) named;
 in
 {
   # --------------------------------------------------------------------------
@@ -110,6 +103,39 @@ in
   system = {
     # Fleet-shaped, not one-machine-shaped: reads as "every machine does X", so a
     # second machine does not fail the gate for existing.
+    # The baseline half of the housekeeping that used to be a scoped aspect. Asserted on
+    # the machine, not on the machinery that delivered it.
+    test_every_machine_has_nix_housekeeping = {
+      expr = lib.all (m: m.config.programs.nh.enable && m.config.programs.nix-ld.enable) named;
+      expected = true;
+    };
+
+    test_nh_takes_the_flake_store_path = {
+      expr = lib.all (m: builtins.match "/nix/store/.*" m.config.programs.nh.flake != null) named;
+      expected = true;
+    };
+
+    test_automatic_gc_stays_off = {
+      expr = lib.all (m: !m.config.nix.gc.automatic) named;
+      expected = true;
+    };
+
+    # The layout table is the map of the repository. A row naming a path that no longer
+    # exists is a wrong map, and the reader cannot tell.
+    test_layout_paths_exist = {
+      expr = lib.all (p: builtins.pathExists (../.. + "/${p}")) [
+        "flake.nix"
+        "clan.nix"
+        "modules/flake"
+        "modules/clanServices"
+        "modules/home"
+        "machines"
+        "topology.nix"
+        "tests"
+      ];
+      expected = true;
+    };
+
     test_state_version_is_pinned = {
       expr = lib.all (m: m.config.system.stateVersion == "26.05") named;
       expected = true;
@@ -134,8 +160,8 @@ in
       expected = true;
     };
 
-    # An undeclared architecture cannot be built by `nix flake check` or deployed
-    # by `clan machines update` (docs/adding-a-machine.md).
+    # An undeclared architecture cannot be built by `nix flake check` or deployed by
+    # `clan machines update`.
     test_every_machine_runs_on_a_declared_system = {
       expr = lib.all (m: lib.elem m.config.nixpkgs.hostPlatform.system systems) named;
       expected = true;
@@ -150,9 +176,8 @@ in
       expected = true;
     };
   };
-
   # --------------------------------------------------------------------------
-  # What the system exposes: the "and nothing else" half of the suite.
+  # Security posture: the settings a change can quietly relax.
   # --------------------------------------------------------------------------
   ports = {
     test_only_the_declared_tcp_ports_are_reachable = {
@@ -195,9 +220,6 @@ in
     };
   };
 
-  # --------------------------------------------------------------------------
-  # Security posture: the settings a change can quietly relax.
-  # --------------------------------------------------------------------------
   security = {
     test_sshd_refuses_password_authentication = {
       expr = lib.all (
@@ -339,32 +361,6 @@ in
 
     test_every_machine_appears_in_the_topology = {
       expr = lib.subtractLists (lib.attrNames topology.nodes) (lib.map (m: m.name) named);
-      expected = [ ];
-    };
-
-    # nix-topology's mosquitto extractor interpolates `l.address`, which nixpkgs
-    # declares `nullOr str` defaulting to null, so a listener that sets no address
-    # kills the whole topology evaluation ("cannot coerce null to a string", measured).
-    # The machine overrides `details` with a null-safe derivation of the *same* shape.
-    #
-    # The expected value is the contract, not a copy of the implementation: a listener
-    # with no address listens on all interfaces, which the diagram is meant to show as
-    # `[::]`. `toString null` would give `:1883`, and the first workaround hardcoded
-    # `1883` -- both fail here, which is why this is not merely an eval guard.
-    test_mosquitto_listeners_render_without_a_null_address = {
-      expr = lib.concatMap (
-        s:
-        let
-          expected = map (
-            l: "${if l.address == null then "[::]" else l.address}:${toString l.port}"
-          ) s.listeners;
-          actual = map (d: d.text) (lib.attrValues (s.rendered.details or { }));
-        in
-        lib.optional (actual != expected) {
-          inherit (s) name;
-          inherit actual expected;
-        }
-      ) mosquitto;
       expected = [ ];
     };
   };

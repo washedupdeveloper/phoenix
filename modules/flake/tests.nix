@@ -84,10 +84,9 @@ in
     }:
     {
       # The VM tier is x86_64-only, by decision: `runNixOSTest` boots a QEMU guest of
-      # THIS system, so on the emulated aarch64 leg it would be qemu-user running
-      # qemu-system-aarch64 -- nested emulation, minutes per test, and no claim about
-      # the Pi. Unit and build checks are per-system and run on every declared
-      # platform; the tier that needs a kernel stays where a kernel is native.
+      # THIS system, and x86_64-linux is the only declared one. Unit and build checks
+      # are per-system and run on every declared platform; the tier that needs a kernel
+      # stays where a kernel is native.
       checks =
         let
           # One entry per directory under `tests/e2e/`. The bodies are written out here

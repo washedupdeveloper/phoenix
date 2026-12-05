@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# Run one command so it cannot change the host, and leaves nothing behind.
+#
+# The residue guarantee is the mount namespace: `--ro-bind / /` plus tmpfs over
+# $HOME and $TMPDIR. Seven of the eight namespace types are unshared; *time* is
+# not, because bwrap has no flag for it, which leaks the host's boot instant. See
+# docs/sandbox.md.
+#
+#   sandbox -- python3 script.py
+#   sandbox --share-net -- pip install x
+#   sandbox --pkg ripgrep -- rg TODO .
+#   sandbox --worktree . -- pytest -q
+#
+# Exits with the command's own status, or 2 for a refusal.
+set -euo pipefail
+
+PROG=sandbox
+SHARE_NET=0
+WORKTREE=""
+KEEP=""
+FLAKE=""
+TIMEOUT=0
+PRINT_ARGV=0
+PKGS=()
+
+die() { printf '%s: %s\n' "$PROG" "$*" >&2; exit 2; }
+note() { printf '%s: %s\n' "$PROG" "$*" >&2; }
+
+usage() {
+  cat <<'EOF'
+Usage: sandbox [options] -- <command> [args...]
+
+Run <command> isolated from the host: private namespaces, a read-only system,
+no network, and no writable path except a scratch directory that is gone when
+the command exits.
+
+  --share-net        Share the host's network with the command (default: none)
+  --worktree <dir>   Overlay <dir>: readable and writable, changes discarded
+  --keep <dir>       Bind <dir> writable and export it as $SANDBOX_OUT
+  --pkg <name>       Put a nixpkgs package on PATH (repeatable)
+  --flake <dir>      Put a flake's devshell on PATH
+  --devshell [ref]  Same, defaulting to the current directory. Takes a
+                    directory, or `dir#attr` to pick a named devshell --
+                    e.g. --devshell .#atomvm.
+  --timeout <sec>    Kill the command after <sec> seconds (default: none)
+  --mem <size>       Memory ceiling for the run, e.g. 2G (default: 2G)
+  --tasks <n>        Maximum tasks in the run's cgroup (default: 256)
+  --no-limits        Run without a memory or task ceiling
+  --print-argv       Print the bubblewrap argv and exit (no process started)
+  -h, --help         This text
+
+The work tree defaults to the current directory, read-only. Credentials are not
+readable: $HOME, /root and /mnt/c are masked, and only the work tree is bound
+back.
+
+Dependencies are resolved before the sandbox starts, because a sandboxed process
+cannot write the store. Nothing is installed.
+EOF
+}
+
+# Resource ceilings, applied through a user cgroup scope. Without them an OOM or a
+# fork bomb inside the sandbox reaches the host; the kernel is shared either way.
+: "${MEM:=2G}"
+: "${TASKS:=256}"
+NO_LIMITS=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --share-net) SHARE_NET=1; shift ;;
+    --worktree) WORKTREE=${2:-}; [ -n "$WORKTREE" ] || die "--worktree needs a directory"; shift 2 ;;
+    --keep) KEEP=${2:-}; [ -n "$KEEP" ] || die "--keep needs a directory"; shift 2 ;;
+    --flake) FLAKE=${2:-}; [ -n "$FLAKE" ] || die "--flake needs a directory"; shift 2 ;;
+    --devshell)
+      # Not tested with -d: `.#atomvm` is a reference, not a path.
+      if [ -n "${2:-}" ] && [ "${2#-}" = "$2" ]; then FLAKE=$2; shift 2; else FLAKE=.; shift; fi ;;
+    --pkg) [ -n "${2:-}" ] || die "--pkg needs a name"; PKGS+=("$2"); shift 2 ;;
+    --timeout) TIMEOUT=${2:-0}; [ "$TIMEOUT" -gt 0 ] 2>/dev/null || die "--timeout needs a positive number"; shift 2 ;;
+    --mem) MEM=${2:-}; [ -n "$MEM" ] || die "--mem needs a size, e.g. 2G"; shift 2 ;;
+    --tasks) TASKS=${2:-}; [ "$TASKS" -gt 0 ] 2>/dev/null || die "--tasks needs a positive number"; shift 2 ;;
+    --no-limits) NO_LIMITS=1; shift ;;
+    --print-argv) PRINT_ARGV=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) die "unknown option: $1 (see --help)" ;;
+    *) break ;;
+  esac
+done
+
+[ $# -gt 0 ] || die "no command given (see --help)"
+
+# Refuse before running anything: an unavailable sandbox is not a warning.
+BWRAP=$(command -v bwrap || true)
+[ -n "$BWRAP" ] || die "bubblewrap (bwrap) is not on PATH; refusing to run the command unconfined"
+
+# From the binaries this script already runs with: no ambient PATH.
+BASE_PATH=$(dirname "$(command -v bash)"):$(dirname "$(command -v ls)")
+SANDBOX_PATH=$BASE_PATH
+
+for p in ${PKGS[@]+"${PKGS[@]}"}; do
+  case "$p" in
+    # An already-resolved store path: no network, no lookup.
+    /*) out=$p ;;
+    *)
+      out=$(nix build --no-link --print-out-paths "nixpkgs#$p" 2>/dev/null) ||
+        die "cannot resolve package '$p' (it is provisioned before the sandbox starts, which needs the network)"
+      ;;
+  esac
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    SANDBOX_PATH=$SANDBOX_PATH:$line/bin
+  done <<<"$out"
+done
+
+if [ -n "$FLAKE" ]; then
+  # shellcheck disable=SC2016  # $PATH must expand in the child shell, not here
+  # A bare directory selects that flake's default devshell; `dir#attr` names another.
+  devpath=$(nix develop "$FLAKE" -c bash -c 'printf %s "$PATH"' 2>/dev/null | tail -1) ||
+    die "cannot resolve the devshell '$FLAKE' (expected a directory, or dir#attr)"
+  [ -n "$devpath" ] || die "the devshell in '$FLAKE' reported an empty PATH"
+  # `nix develop` inherits the caller's PATH, so a WSL host's /mnt/c entries arrive
+  # here -- useless where /mnt/c is masked.
+  clean=""
+  while IFS= read -r entry; do
+    case "$entry" in
+      /nix/store/* | /run/current-system/*) clean=${clean:+$clean:}$entry ;;
+    esac
+  done <<<"$(printf '%s' "$devpath" | tr ':' '\n')"
+  [ -n "$clean" ] || die "the devshell in '$FLAKE' produced no usable PATH entries"
+  SANDBOX_PATH=$SANDBOX_PATH:$clean
+fi
+
+WORK=${WORKTREE:-$PWD}
+WORK=$(cd "$WORK" && pwd -P) || die "work tree does not exist: ${WORKTREE:-$PWD}"
+
+# Fixed, so a caller cannot turn the masking off.
+MASKED=()
+for d in /home /root /mnt/c; do
+  [ -d "$d" ] && MASKED+=(--tmpfs "$d")
+done
+
+# A capability, not a file: world-writable and reachable, so a sandboxed client can
+# make the host daemon write the store. Masked, so `nix` falls back to a direct
+# write, which fails.
+if [ -d /nix/var/nix/daemon-socket ]; then
+  MASKED+=(--tmpfs /nix/var/nix/daemon-socket)
+fi
+
+# Extra masks land after the work-tree bind, so they can hide a path *inside* the
+# work tree. Additive only, which is how the check proves the mechanism against a
+# synthetic directory.
+EXTRA_MASKED=()
+for d in ${SANDBOX_EXTRA_MASKS:-}; do
+  [ -d "$d" ] && EXTRA_MASKED+=(--tmpfs "$d")
+done
+
+argv=("$BWRAP" --unshare-all --hostname sandbox --die-with-parent --clearenv)
+[ "$SHARE_NET" -eq 1 ] && argv+=(--share-net)
+argv+=(--ro-bind / / --dev /dev --proc /proc --tmpfs /tmp)
+argv+=(${MASKED[@]+"${MASKED[@]}"})
+
+# The work tree is created after the masks, then bound. Read-only by default;
+# an overlay when the caller asked for writes, so they land in a tmpfs upper
+# layer and vanish with the process.
+argv+=(--dir "$WORK")
+if [ -n "$WORKTREE" ]; then
+  argv+=(--overlay-src "$WORK" --tmp-overlay "$WORK")
+else
+  argv+=(--ro-bind "$WORK" "$WORK")
+fi
+
+if [ -n "$KEEP" ]; then
+  KEEP=$(mkdir -p "$KEEP" && cd "$KEEP" && pwd -P) || die "cannot use --keep directory"
+  argv+=(--bind "$KEEP" "$KEEP")
+fi
+
+argv+=(${EXTRA_MASKED[@]+"${EXTRA_MASKED[@]}"})
+
+argv+=(--chdir "$WORK" --setenv PATH "$SANDBOX_PATH" --setenv HOME /tmp
+        --setenv TMPDIR /tmp --setenv LANG C.UTF-8 --setenv USER sandbox)
+[ -n "$KEEP" ] && argv+=(--setenv SANDBOX_OUT "$KEEP")
+argv+=(-- "$@")
+
+
+# The ceiling is a cgroup property, so it needs a user systemd scope. Without one the
+# run is unbounded, and that is said out loud rather than implied -- the same way a
+# shared network is announced. `SANDBOX_SCOPE=always|never` is the test seam: a build
+# sandbox has no session bus, so the branch is chosen rather than discovered.
+if [ "$NO_LIMITS" -eq 1 ]; then
+  :
+else
+  case "${SANDBOX_SCOPE:-auto}" in
+    always) use_scope=1 ;;
+    never) use_scope=0 ;;
+    *)
+      if command -v systemd-run >/dev/null 2>&1 && [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+        use_scope=1
+      else
+        use_scope=0
+      fi
+      ;;
+  esac
+  if [ "$use_scope" -eq 1 ]; then
+    # `MemorySwapMax=0` is not decoration: `memory.max` bounds resident pages, and with
+    # swap the kernel moves them out instead of killing the process. Measured -- 1 GiB
+    # touched under a 256 MiB cap survived with swap on, and died with it off.
+    argv=(systemd-run --user --scope --quiet -p "MemoryMax=$MEM" -p "MemorySwapMax=0" -p "TasksMax=$TASKS" -- "${argv[@]}")
+  else
+    note "resource limits unavailable (no systemd-run): this run has no memory or task ceiling"
+  fi
+fi
+
+
+if [ "$PRINT_ARGV" -eq 1 ]; then
+  printf '%q ' "${argv[@]}"
+  printf '\n'
+  exit 0
+fi
+
+[ "$SHARE_NET" -eq 1 ] && note "network is SHARED for this run"
+[ -n "$WORKTREE" ] && note "work tree $WORK is writable; its changes are discarded"
+[ -n "$KEEP" ] && note "output directory $KEEP is bound writable at \$SANDBOX_OUT"
+
+if [ "$TIMEOUT" -gt 0 ]; then
+  exec timeout --signal=TERM --kill-after=5 "$TIMEOUT" "${argv[@]}"
+fi
+exec "${argv[@]}"
