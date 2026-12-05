@@ -10,7 +10,7 @@
 # Rule: Python is the price of the third tier and nothing else. An assertion that
 # can be made against a rendered file must not boot a machine to make it.
 #
-# e2e tests target a test machine, not `workstation`: a WSL guest resolves
+# e2e tests target a test machine, not the real one: a WSL guest resolves
 # `system.build.installBootLoader` to `true`, so QEMU has nothing to start.
 #
 # clan-core's `clan.nixosTests` is avoided -- it drags in clan-core's whole check

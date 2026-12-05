@@ -30,11 +30,15 @@ _: {
               fi
             done
 
-            # The escrow is a key, so it is an age file and nothing else.
-            if ! head -c 18 "$sops/escrow/workstation.age" | grep -q 'age-encryption'; then
-              echo "the escrow is not age-encrypted"
-              fail=1
-            fi
+            # The escrow is a key, so it is an age file and nothing else. Every one is
+            # checked: naming a single machine's escrow would leave the next machine's
+            # unchecked, and a per-system module must not know a machine (`checks.shape`, R3).
+            for k in "$sops"/escrow/*.age; do
+              if ! head -c 18 "$k" | grep -q 'age-encryption'; then
+                echo "the escrow is not age-encrypted: ''${k#"$PWD"/}"
+                fail=1
+              fi
+            done
 
             # Nothing anywhere in the published surface may carry a private key, in any
             # format, in the clear.

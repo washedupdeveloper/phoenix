@@ -11,7 +11,7 @@ let
   # "Unit github-runner-gate.service not found".
   runnerName = "workstation-gate";
   # peerName is the name luninet's peers.nix knows this machine by.
-  mesh = import ../../luninet.nix {
+  mesh = import ./luninet.nix {
     inherit lib luninet;
     peerName = "gandalf";
   };
