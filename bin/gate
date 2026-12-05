@@ -12,7 +12,12 @@
 set -uo pipefail
 sys=${1:-$(nix eval --impure --raw --expr builtins.currentSystem)}
 
-mapfile -t names < <(nix eval --impure --json ".#checks.$sys" --apply builtins.attrNames | jq -r '.[]')
+# No jq: the CI runner's PATH does not carry it, and a gate that quietly finds no checks is
+# the failure this script exists to prevent.
+mapfile -t names < <(
+  nix eval --impure --raw ".#checks.$sys" \
+    --apply 'x: builtins.concatStringsSep "\n" (builtins.attrNames x)'
+)
 
 if [ "${#names[@]}" -eq 0 ]; then
   echo "gate: no checks for $sys -- refusing to report success" >&2
