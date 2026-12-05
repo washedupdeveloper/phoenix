@@ -54,10 +54,17 @@ else
   bad "R7 binary cache answers"
 fi
 
-# R8 and R9 need things this script will not fake
-skip "R8 CI green on HEAD   (needs a runner and a push)"
+# R8: the runner is up and holding its connection
+if systemctl is-active --quiet github-runner-workstation-gate 2>/dev/null; then
+  ok "R8 the CI runner is online"
+else
+  bad "R8 the CI runner is online"
+fi
+
+# R9 and R10 need a push, which this script will not fake
+skip "R9 gate green on a pushed commit   (needs a push)"
 ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo "?")
-if [ "$ahead" = "0" ]; then ok "R9 the work is on main"; else bad "R9 the work is on main ($ahead commits ahead)"; fi
+if [ "$ahead" = "0" ]; then ok "R10 the work is on main"; else bad "R10 the work is on main ($ahead commits ahead)"; fi
 
 printf '%s\n' "${rows[@]}"
 exit "$fail"

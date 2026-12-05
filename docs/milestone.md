@@ -17,22 +17,23 @@ CI needs a runner and a push — and it reports them as `unknown` rather than gu
 | R5 | The running machine deploys only secrets the flake defines | `./bin/milestone` | green 2026-12-04 — switched to `11yc5jn…`; `/run/secrets` went 6 → 5, the extra having been the deleted monitor's |
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
-| R8 | CI runs the gate on every push to `main` | `gh run list` shows `gate` green on HEAD | **red** — no runner: `services.ci-runner.enable` is false while the token path is clan's `/no-such-path` |
-| R9 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | **red** — 47 ahead |
+| R8 | The CI runner is online | `systemctl is-active github-runner-workstation-gate` | green 2026-12-05 — registered, *Listening for Jobs* |
+| R9 | CI has run the gate green on a pushed commit | `gh run list` shows `gate` green on HEAD | unknown — needs a push |
+| R10 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | **red** — 54 ahead |
 
 ## What is left, in order
 
-1. **R9** — push the branch, open the pull request, merge (owner). Fifty commits.
-2. **R8** — the runner, in two commands the terminal is required for (clan's prompt fails
-   with `termios.error` when piped). Until the token exists the service is not even defined:
-   `services.ci-runner.enable` reads the token's path against clan's `/no-such-path`.
+Both remaining rows need one push, which is the owner's.
 
-   ```console
-   clan vars generate workstation --generator github-runner-token
-   sudo nixos-rebuild switch --flake .#workstation
-   ```
+1. **R9** — push the branch and open the pull request. The next `gate` run on the runner is
+   what proves it; the runner is online and idle until then.
+2. **R10** — merge. Fifty-four commits are ahead of `origin/main`.
 
-   Then the next push is what proves the row.
+The runner's token was generated on 2026-12-05 and its first switch exposed a defect worth
+recording: the vars generator named `github-runner-gate.service` while the unit is
+`github-runner-workstation-gate.service`, so activation started the real unit and then
+failed on the missing one. The switch exited 4 while the generation had already been
+written and the runner had registered. One `let` binding now names it once.
 
 R4 was measured on a clean clone (`git clone` → `./bin/gate`: 31 checks, 9 built there, exit
 0). R5 was closed by a switch on 2026-12-04.
