@@ -321,12 +321,12 @@
           ''
             if ! cmp -s "$arch/architecture.md" "$committed"; then
               echo "architecture: docs/architecture.md is stale"
-              echo "  nix build .#architecture && cp result/architecture.md docs/architecture.md"
+              echo "  bin/architecture"
               exit 1
             fi
             if ! cmp -s "$arch/architecture.svg" "$committedSvg"; then
               echo "architecture: docs/architecture.svg is stale"
-              echo "  nix build .#architecture && cp result/architecture.svg docs/architecture.svg"
+              echo "  bin/architecture"
               exit 1
             fi
             touch $out
