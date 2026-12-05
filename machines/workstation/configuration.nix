@@ -6,6 +6,10 @@
   ...
 }:
 let
+  # The runner unit is `github-runner-<name>`; the vars generator has to restart it by the
+  # same name, and naming it twice is how the switch failed on 2026-12-05 with
+  # "Unit github-runner-gate.service not found".
+  runnerName = "workstation-gate";
   # peerName is the name luninet's peers.nix knows this machine by.
   mesh = import ../../luninet.nix {
     inherit lib luninet;
@@ -69,7 +73,7 @@ in
 
       # Regenerating the token must reach the service, or the documented recovery path
       # ("--regenerate" after a revoked PAT) leaves a runner running on the old one.
-      files.token.restartUnits = [ "github-runner-gate.service" ];
+      files.token.restartUnits = [ "github-runner-${runnerName}.service" ];
     };
   };
 
@@ -178,7 +182,7 @@ in
     enable =
       toString config.clan.core.vars.generators.github-runner-token.files.token.path != "/no-such-path";
     url = "https://github.com/washedupdeveloper/phoenix";
-    name = "workstation-gate";
+    name = runnerName;
     tokenFile = config.clan.core.vars.generators.github-runner-token.files.token.path;
     labels = [ "kvm" ];
     # One job per registration; a restart replaces the one it left behind.
