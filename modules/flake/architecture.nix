@@ -90,23 +90,26 @@
       ];
 
       # ---- the picture ---------------------------------------------------------
-      # Same data as the page, drawn as SVG. Columns follow the reading order of the page
-      # (flake, home, services, machines) so an edge from a service to a machine never
-      # crosses another domain's column. The machine is centred against the services, and
-      # each edge lands on its own point of the box so six lines do not become one.
+      # Geometry rules, in the order they matter:
+      #   * nothing touches: row pitch is larger than the tallest tile, by a fixed gap;
+      #   * an edge is orthogonal and each one owns a vertical lane, so two edges can be
+      #     followed by eye even when several machines share the same services;
+      #   * contrast is carried by the border as much as the fill -- a card border at
+      #     #21262e on a #101419 card is invisible at this size, so the border is #485263.
       nodeH = 26;
-      serviceH = 36;
-      rowH = 34;
+      serviceH = 34;
+      machineH = 34;
+      rowH = 44;
       colW = 210;
       colX = {
         flake = 24;
         home = 270;
         services = 516;
-        machines = 812;
+        machines = 900;
       };
       headerY = 62;
       firstRow = 88;
-      svgWidth = 1060;
+      svgWidth = 1160;
       svgHeight = firstRow + 16 * rowH + 56;
 
       indexOf =
@@ -120,14 +123,12 @@
       flakeIdx = indexOf flakeFiles;
       serviceIdx = indexOf serviceNodes;
       homeIdx = indexOf homeFiles;
+      machineIdx = indexOf machines;
 
       rowY = idx: firstRow + idx * rowH;
 
-      # The machine sits against the middle of the services column, so the fan is even.
-      machineY = firstRow + ((builtins.length serviceNodes - 1) * rowH) / 2;
+      machineStartY = firstRow + ((builtins.length serviceNodes - builtins.length machines) * rowH) / 2;
 
-      # `instanceOf` finds the instance a module name belongs to, so a box can show both:
-      # the module is what the repo owns, the instance is what clan selects by tag.
       instanceOf =
         module:
         let
@@ -135,9 +136,9 @@
         in
         if hit == [ ] then null else (builtins.head hit).name;
 
-      box = col: idx: label: fill: stroke: text: ''
-        <rect x="${toString colX.${col}}" y="${toString (rowY idx)}" width="${toString colW}" height="${toString nodeH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
-        <text x="${toString (colX.${col} + 12)}" y="${toString (rowY idx + 17)}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" fill="${text}">${label}</text>
+      box = col: y: h: label: fill: stroke: text: ''
+        <rect x="${toString colX.${col}}" y="${toString y}" width="${toString colW}" height="${toString h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+        <text x="${toString (colX.${col} + 12)}" y="${toString (y + 17)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="12" fill="${text}">${label}</text>
       '';
 
       serviceBox =
@@ -146,31 +147,37 @@
           inst = instanceOf module;
         in
         ''
-          <rect x="${toString colX.services}" y="${toString (rowY idx)}" width="${toString colW}" height="${toString serviceH}" rx="6" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.5"/>
-          <text x="${toString (colX.services + 12)}" y="${toString (rowY idx + 15)}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" fill="#0f172a">${module}</text>
+          <rect x="${toString colX.services}" y="${toString (rowY idx)}" width="${toString colW}" height="${toString serviceH}" rx="7" fill="#141b24" stroke="#485263" stroke-width="1.5"/>
+          <text x="${toString (colX.services + 12)}" y="${toString (rowY idx + 14)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#e3e6eb">${module}</text>
           ${
             if inst == null then
               ""
             else
-              ''<text x="${toString (colX.services + 12)}" y="${toString (rowY idx + 29)}" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10" fill="#64748b">${inst}</text>''
+              ''<text x="${toString (colX.services + 12)}" y="${toString (rowY idx + 27)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="10" fill="#b6beca">${inst}</text>''
           }
         '';
 
       header = col: label: ''
-        <text x="${toString colX.${col}}" y="${toString headerY}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#64748b" letter-spacing="0.06em">${label}</text>
+        <text x="${toString colX.${col}}" y="${toString headerY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca" letter-spacing="0.04em">${label}</text>
       '';
 
+      # Orthogonal, one lane per edge: the vertical run happens at a lane x that no other
+      # edge uses, so traces never sit on top of one another.
+      laneX = k: colX.services + colW + 12 + k * 14;
+
       edge =
-        k: i: _m:
+        k: i: m:
         let
           x1 = colX.services + colW;
           y1 = rowY serviceIdx.${i.module} + serviceH / 2;
           x2 = colX.machines - 2;
-          # Six edges, six landing points across the 26 px of the machine box.
-          y2 = machineY + 8 + k * 8;
+          # each edge lands on its own row of the machine tile, so the last horizontal
+          # does not stack on its neighbours.
+          y2 = machineStartY + machineIdx.${m} * rowH + 5 + k * 4;
+          lx = laneX (k * builtins.length machines + machineIdx.${m});
         in
         ''
-          <path d="M ${toString x1} ${toString y1} C ${toString (x1 + 90)} ${toString y1}, ${toString (x2 - 90)} ${toString y2}, ${toString x2} ${toString y2}" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <path d="M ${toString x1} ${toString y1} H ${toString lx} V ${toString y2} H ${toString x2}" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
         '';
 
       edgesSvg = lib.concatStringsSep "" (
@@ -181,13 +188,15 @@
 
       legendY = svgHeight - 32;
       legend = ''
-        <rect x="24" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
-        <text x="42" y="${toString legendY}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" fill="#64748b">module file</text>
-        <rect x="130" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.5"/>
-        <text x="264" y="${toString legendY}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" fill="#64748b">clan service (module · instance)</text>
-        <rect x="464" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#0f172a"/>
-        <text x="482" y="${toString legendY}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" fill="#64748b">machine</text>
-        <text x="24" y="${toString (legendY + 18)}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" fill="#94a3b8">flake and home modules reach the machine through its module set; each edge is a tag-selected service</text>
+        <rect x="24" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#485263" stroke-width="1.5"/>
+        <text x="42" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">module file</text>
+        <rect x="160" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#78dba9" stroke-width="1.5"/>
+        <text x="178" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">home module</text>
+        <rect x="300" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#b6beca" stroke-width="1.5"/>
+        <text x="318" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">clan service</text>
+        <rect x="428" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#f1cf8a" stroke-width="1.5"/>
+        <text x="446" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">machine</text>
+        <text x="24" y="${toString (legendY + 20)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#7a899f">flake and home modules reach the machine through its module set; each edge is a tag-selected service</text>
       '';
 
       svg = ''
@@ -195,24 +204,26 @@
         <title id="t">phoenix architecture</title>
         <desc id="d">Four audiences: ${toString (builtins.length flakeFiles)} flake modules evaluated once per system, ${toString (builtins.length homeFiles)} home modules per user, ${toString (builtins.length serviceNodes)} clan services selected by tag, ${toString (builtins.length machines)} machine. Each edge is one instance reaching the machine its tag selects.</desc>
         <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#b6beca"/>
           </marker>
         </defs>
-        <rect width="100%" height="100%" fill="#ffffff"/>
-        <text x="24" y="30" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#0f172a">phoenix</text>
-        <text x="24" y="48" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="12" fill="#64748b">generated by nix build .#architecture — one axis: who a file is for</text>
+        <rect width="100%" height="100%" fill="#080a0d"/>
+        <text x="24" y="30" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="17" font-weight="700" fill="#e3e6eb">phoenix</text>
+        <text x="24" y="48" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#7a899f">generated by nix build .#architecture — one axis: who a file is for</text>
         ${header "flake" "modules/flake · per system"}
         ${header "home" "modules/home · per user"}
-        ${header "services" "modules/clanServices · per machine set"}
+        ${header "services" "clanServices · per machine set"}
         ${header "machines" "machines · one each"}
-        ${lib.concatMapStrings (n: box "flake" flakeIdx.${n} n "#f8fafc" "#cbd5e1" "#0f172a") flakeFiles}
-        ${lib.concatMapStrings (n: box "home" homeIdx.${n} n "#f0fdf4" "#bbf7d0" "#0f172a") homeFiles}
-        ${lib.concatMapStrings (n: serviceBox serviceIdx.${n} n) serviceNodes}
-        <rect x="${toString colX.machines}" y="${toString machineY}" width="${toString colW}" height="60" rx="6" fill="#0f172a" stroke="#0f172a" stroke-width="1.5"/>
         ${lib.concatMapStrings (
-          n:
-          ''<text x="${toString (colX.machines + 12)}" y="${toString (machineY + 24)}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" fill="#ffffff">${n}</text>''
+          n: box "flake" (rowY flakeIdx.${n}) nodeH n "#141b24" "#485263" "#e3e6eb"
+        ) flakeFiles}
+        ${lib.concatMapStrings (
+          n: box "home" (rowY homeIdx.${n}) nodeH n "#141b24" "#78dba9" "#e3e6eb"
+        ) homeFiles}
+        ${lib.concatMapStrings (n: serviceBox serviceIdx.${n} n) serviceNodes}
+        ${lib.concatMapStrings (
+          n: box "machines" (machineStartY + machineIdx.${n} * rowH) machineH n "#141b24" "#f1cf8a" "#e3e6eb"
         ) machines}
         ${edgesSvg}${legend}</svg>
       '';
