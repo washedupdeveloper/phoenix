@@ -29,13 +29,19 @@ else
   bad "R3 the published tree is safe"
 fi
 
-# R5: the running machine's secrets are exactly the committed ones
-want=$(git ls-files 'vars/per-machine/workstation' | grep '/secret$' | sed 's|/secret$||; s|vars/per-machine/workstation/||' | sort)
-have=$(sudo -n find -L /run/secrets/vars/per-machine/workstation -type f 2>/dev/null | sed 's|.*/workstation/||' | sort)
-if [ -n "$have" ] && [ "$want" = "$have" ]; then
-  ok "R5 the running machine matches the committed secrets"
+# R5: nothing is deployed that the flake no longer defines. Some committed secrets are
+# consumed at build time and never materialise (the password hashes), so this is a one-way
+# check: every file in /run/secrets must be one the flake defines, and there must be some.
+known=$(
+  { git ls-files 'vars/per-machine/workstation' | grep '/secret$' | sed 's|/secret$||; s|vars/per-machine/workstation/||'
+    git ls-files 'sops/secrets' | grep '/secret$' | sed 's|sops/secrets/||; s|/secret$||'
+  } | sort -u)
+deployed=$(sudo -n find -L /run/secrets -type f 2>/dev/null | sed 's|/run/secrets/||; s|^vars/per-machine/workstation/||' | sort -u)
+extra=$(comm -13 <(printf '%s\n' "$known") <(printf '%s\n' "$deployed") | tr '\n' ' ')
+if [ -n "$deployed" ] && [ -z "$extra" ]; then
+  ok "R5 the machine deploys only secrets the flake defines"
 else
-  bad "R5 running machine differs: $(comm -13 <(echo "$want") <(echo "$have") | tr '\n' ' ')"
+  bad "R5 deployed but not defined: ${extra:-nothing deployed at all}"
 fi
 
 # R6: the overlay

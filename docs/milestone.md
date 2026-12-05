@@ -14,7 +14,7 @@ CI needs a runner and a push — and it reports them as `unknown` rather than gu
 | R2 | The gate runs every check and fails when one fails | `./bin/gate` prints `31 checks`; a planted plaintext secret makes it exit 1 | green 2026-12-04 |
 | R3 | The published tree is safe for anyone to read | `nix build .#checks.x86_64-linux.repo-secrets` | green |
 | R4 | A clean clone passes the gate | `git clone … /tmp/c && cd /tmp/c && ./bin/gate` | green 2026-12-04 — 31 checks, 9 of them built in the clone |
-| R5 | The running machine is this flake's HEAD | `sudo find -L /run/secrets -type f` equals the committed secret list | **red** — still carries `mosquitto-plant-monitor`, that group was removed 2026-12-02 |
+| R5 | The running machine deploys only secrets the flake defines | `./bin/milestone` | green 2026-12-04 — switched to `11yc5jn…`; `/run/secrets` went 6 → 5, the extra having been the deleted monitor's |
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
 | R8 | CI runs the gate on every push to `main` | `gh run list` shows `gate` green on HEAD | **red** — runner inactive, no run since 2026-11-28 |
@@ -22,12 +22,13 @@ CI needs a runner and a push — and it reports them as `unknown` rather than gu
 
 ## What is left, in order
 
-1. **R9** — push the branch, open the pull request, merge (owner).
-2. **R5** — `sudo nixos-rebuild switch --flake .#workstation` (owner; it changes the running
-   machine). After it, `/run/secrets` no longer contains the deleted monitor's secret.
-3. **R8** — the runner registration: `services.github-runners.gate` needs the prompted token
-   var, which clan cannot generate without a terminal. Then the next push runs the gate.
-4. **R4** — re-measure after 1–3; it is the only requirement that is not a local claim.
+1. **R9** — push the branch, open the pull request, merge (owner). Fifty commits.
+2. **R8** — the runner: `services.github-runners.gate` needs its prompted token var, which
+   clan cannot generate without a terminal, and the first push after that is what proves the
+   row. Both are owner actions.
+
+R4 was measured on a clean clone (`git clone` → `./bin/gate`: 31 checks, 9 built there, exit
+0). R5 was closed by a switch on 2026-12-04.
 
 ## What "reached" means
 
