@@ -1,22 +1,14 @@
 #!/usr/bin/env bash
 # Run an ephemeral, self-hosted GitHub Actions runner for this repository.
 #
-# Why this exists: the gate's e2e tier boots QEMU guests through `runNixOSTest`, which
-# needs `/dev/kvm`. GitHub-hosted runners have none, so the VM tests cannot run there --
-# a gate on a hosted runner would skip them and report green over a smaller gate than a
-# commit runs locally. A self-hosted runner on a machine you already own costs nothing
-# and runs the same gate a contributor runs.
+# The e2e tier needs /dev/kvm, which a GitHub-hosted runner lacks, so a hosted gate
+# would skip the VM tests and report green over less than a commit runs locally.
 #
-# Nothing is stored: the registration token is minted with your existing `gh` login,
-# expires within the hour, and the runner is `--ephemeral` (one job, then exit). Point
-# it at any Linux host with Nix and KVM:
+# Nothing is stored: the token is minted from your `gh` login, expires within the hour,
+# and the runner is `--ephemeral`. Foreground on purpose -- Ctrl-C stops it. For
+# always-on, use `modules/ci-runner.nix` instead (`docs/ci.md`).
 #
-#   bin/runner                       # this repository, labels from --labels
-#   bin/runner --repo owner/other    # a fork or another repository
-#   bin/runner --labels kvm,cuda     # extra labels the workflow can select
-#
-# Foreground on purpose: Ctrl-C stops it. For always-on, prefer the declarative module
-# in `modules/ci-runner.nix` (see `docs/ci.md`).
+#   bin/runner --repo owner/other --labels kvm,cuda
 set -euo pipefail
 
 PROG=runner
@@ -66,8 +58,7 @@ done
 
 command -v nix >/dev/null 2>&1 || die "nix is not on PATH; the job cannot build anything"
 
-# `gh` mints the registration token. Use the host's if it has one, otherwise take it
-# from nixpkgs: the launcher should need Nix and nothing else installed by hand.
+# Use the host's `gh` if it has one, else nixpkgs: Nix is the only prerequisite.
 if command -v gh >/dev/null 2>&1; then
   GH=(gh)
 else
@@ -118,11 +109,10 @@ fi
 TOKEN=$("${GH[@]}" api -X POST "repos/$REPO/actions/runners/registration-token" --jq .token 2>/dev/null) \
   || die "could not mint a registration token for $REPO — do you administer it?"
 
-# Two launchers can hold the same name. The second `--replace`s the first's server
-# registration and the first keeps listening for a job that can no longer arrive --
-# measured: both processes alive, two listener processes, one registration. Nothing
-# fails, which is the problem: the push then queues with a runner nobody is watching.
-# This is a warning, not a refusal: replacing a dead registration is a legitimate start.
+# Two launchers sharing a name: the second `--replace`s the first's registration and the
+# first keeps listening for work that can never arrive. Nothing fails -- the push just
+# queues against a runner nobody is watching. Warned, not refused: replacing a dead
+# registration is a legitimate start.
 ONLINE=$("${GH[@]}" api "repos/$REPO/actions/runners" \
   --jq "[.runners[] | select(.name == \"$NAME\" and .status == \"online\")] | length" 2>/dev/null || true)
 case "$ONLINE" in
@@ -138,18 +128,14 @@ PKG=$(nix build --no-link --print-out-paths nixpkgs#github-runner 2>/dev/null | 
 [ -n "$PKG" ] && [ -x "$PKG/bin/config.sh" ] \
   || die "could not build the runner from nixpkgs (nixpkgs#github-runner)"
 
-# The nixpkgs package keeps the runner's configuration under `RUNNER_ROOT`, defaulting
-# to `$HOME/.github-runner`. That holds `.credentials`, so it is a secret on disk and a
-# second invocation would collide with the first. Own a private root per run instead,
-# and delete it on exit -- including when the job ends and the runner exits by itself.
+# `RUNNER_ROOT` defaults to `$HOME/.github-runner` and holds `.credentials`: a secret on
+# disk, and a collision for a second run. Own a private root per run and delete it.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/gh-runner-XXXXXX")
 export RUNNER_ROOT="$WORK"
 
-# The listener has to be owned as a child, not exec'd and not left to a foreground
-# call: a signal sent to this shell does not reach it, so a killed run left an orphan
-# listener that recreated its root after cleanup had removed it -- measured, both
-# TERM and INT left one temp root and one live listener behind. Kill the child, wait
-# for it to go, then remove the root; `.credentials` must not outlive the run.
+# The listener must be owned as a child: a signal to this shell does not reach an exec'd
+# one, and a killed run left an orphan that recreated its root after cleanup. Kill the
+# child, wait, then remove the root -- `.credentials` must not outlive the run.
 child=""
 cleanup() {
   if [ -n "$child" ]; then

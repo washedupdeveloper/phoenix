@@ -73,6 +73,14 @@ in
         ephemeral
         ;
       extraLabels = cfg.labels;
+      # The unit is hardened with `PrivateDevices = true`, which builds a minimal /dev and
+      # hides /dev/kvm -- so the workflow's pre-flight fails and no check ever runs. The
+      # device is the whole reason this host runs the gate, so it is allowed explicitly;
+      # the closed device policy keeps everything else out.
+      serviceOverrides = {
+        PrivateDevices = false;
+        DeviceAllow = [ "/dev/kvm rw" ];
+      };
       # A registration outlives the process, so a restart without `replace` fails
       # against the name it left behind. Nothing is lost: a runner holds no state.
       replace = true;

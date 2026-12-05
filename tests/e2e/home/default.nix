@@ -40,6 +40,8 @@
       # Both `base-system` and the tool modules below read the account name; in
       # the repository clan.nix supplies it from `machines.workstation`.
       _module.args.username = "nixolotl";
+      # A test VM switches nothing: no flake to pin, so the path is null.
+      _module.args.flakePath = null;
 
       users.users.nixolotl = {
         isNormalUser = true;

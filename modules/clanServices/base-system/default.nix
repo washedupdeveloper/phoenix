@@ -1,3 +1,13 @@
+# Every machine's baseline. One clan service, one role, one module set: this is where a
+# setting goes when every machine should have it, and where a machine-specific value does
+# not belong (that is `machines/<name>/`). A set several machines share is a service of
+# its own under `modules/clanServices/`, scoped by clan tags.
+#
+# The wiring, so a reader can follow one hop:
+#   flake.nix    clan.specialArgs = { flakePath = self.outPath; ... }
+#   clan.nix     imports.extraModules = [ ./modules/clanServices/* ]
+#   this file    perInstance.nixosModule = { flakePath, ... }: { ... }
+# A machine receives it because it carries the `all` tag, which every machine does.
 {
   _class = "clan.service";
   manifest = {
@@ -65,28 +75,44 @@
             pkgs,
             lib,
             username ? null,
+            flakePath,
             ...
           }:
           {
             time.timeZone = lib.mkDefault settings.timeZone;
             console.keyMap = lib.mkDefault settings.keyMap;
 
-            environment = {
-              variables.EDITOR = lib.mkDefault settings.editor;
-              # nix tooling lives in the devshell; installing it here would put a
-              # second copy -- and, via nixd, a second nix -- in every closure.
-            };
+            # The one sops convention: each machine keeps its own age key here, and
+            # `mkDefault`, so another key source replaces this path instead of conflicting.
+            sops.age.keyFile = lib.mkDefault "/var/lib/sops-nix/key.txt";
 
-            programs.fish = {
-              enable = true;
-              interactiveShellInit = ''
-                function fish_user_key_bindings
-                  # `ctrl-space` is the only spelling that matches the byte the
-                  # terminal sends; `nul` is not a key name. See
-                  # docs/shell-integrations.md.
-                  bind ctrl-space accept-autosuggestion
-                end
-              '';
+            # `nh` is the switch entry point, `nix-ld` runs prebuilt binaries, and fish is the
+            # target of every integration in `modules/home/shell.nix`. `flake` pins the
+            # generation `nh` builds, so it takes the one path that is always correct: the
+            # flake's own store path.
+            environment.variables.EDITOR = lib.mkDefault settings.editor;
+            # nix tooling lives in the devshell; installing it here would put a second
+            # copy -- and, via nixd, a second nix -- in every closure.
+
+            programs = {
+              nix-ld.enable = true;
+              nh = {
+                enable = true;
+                clean.enable = true;
+                clean.extraArgs = "--keep-since 7d --keep 4";
+                flake = flakePath;
+              };
+              fish = {
+                enable = true;
+                interactiveShellInit = ''
+                  function fish_user_key_bindings
+                    # `ctrl-space` is the only spelling that matches the byte the
+                    # terminal sends; `nul` is not a key name. See
+                    # docs/shell-integrations.md.
+                    bind ctrl-space accept-autosuggestion
+                  end
+                '';
+              };
             };
 
             # fish is the target of every integration in modules/home/shell.nix;
@@ -116,11 +142,10 @@
 
             nix = {
               package = lib.mkDefault pkgs.nixVersions.latest;
-              gc = {
-                automatic = lib.mkDefault true;
-                dates = lib.mkDefault "weekly";
-                options = lib.mkDefault "--delete-older-than 7d";
-              };
+              # Off: a collect can delete a build in flight, and `programs.nh.clean`
+              # prunes to a 7d / 4-generation policy anyway. One store policy, not two
+              # that disagree -- the aspect this replaced set exactly this value.
+              gc.automatic = false;
 
               settings = {
                 # clan-core already sets ["nix-command" "flakes"] and a plain list
