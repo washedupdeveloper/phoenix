@@ -29,6 +29,17 @@ else
   bad "R3 the published tree is safe"
 fi
 
+# R4: a clean clone builds its own gate. Cloned from this repository's HEAD, so it proves the
+# committed tree rather than the working one, and removed afterwards.
+r4dir=$(mktemp -d)
+if git clone -q --no-hardlinks "file://$PWD" "$r4dir/c" 2>/dev/null &&
+  (cd "$r4dir/c" && ./bin/gate >/dev/null 2>&1); then
+  ok "R4 a clean clone passes the gate"
+else
+  bad "R4 a clean clone passes the gate"
+fi
+rm -rf "$r4dir"
+
 # R5: nothing is deployed that the flake no longer defines. Some committed secrets are
 # consumed at build time and never materialise (the password hashes), so this is a one-way
 # check: every file in /run/secrets must be one the flake defines, and there must be some.
@@ -62,7 +73,7 @@ else
 fi
 
 # R9 and R10 need a push, which this script will not fake
-skip "R9 gate green on a pushed commit   (measured in CI: run 47511470316)"
+skip "R9 gate green on a pushed commit   (needs the network; see the PR checks)"
 ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo "?")
 if [ "$ahead" = "0" ]; then ok "R10 the work is on main"; else bad "R10 the work is on main ($ahead commits ahead)"; fi
 
