@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Runs the local proofs from docs/milestone.md and prints the table. Anything that needs a
+# network, a runner or root is reported as such rather than guessed at: a row is green only
+# when the command that proves it ran here and passed.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+rows=()
+fail=0
+
+ok()   { rows+=("green   | $1"); }
+bad()  { rows+=("RED     | $1"); fail=1; }
+skip() { rows+=("unknown | $1"); }
+
+# R1: the machine is declared and the gate's check set contains it
+if ./bin/gate >/dev/null 2>&1 && nix eval --impure --json '.#nixosConfigurations' --apply builtins.attrNames 2>/dev/null | grep -q workstation; then
+  ok "R1 declared once, built by the gate"
+else
+  bad "R1 declared once, built by the gate"
+fi
+
+# R2: the gate names every check and refuses an empty set
+n=$(nix eval --impure --json '.#checks.x86_64-linux' --apply builtins.attrNames 2>/dev/null | jq length)
+if [ "${n:-0}" -ge 30 ]; then ok "R2 the gate runs $n checks"; else bad "R2 the gate runs ${n:-0} checks"; fi
+
+# R3: the published tree
+if nix build --no-link .#checks.x86_64-linux.repo-secrets >/dev/null 2>&1; then
+  ok "R3 the published tree is safe"
+else
+  bad "R3 the published tree is safe"
+fi
+
+# R5: the running machine's secrets are exactly the committed ones
+want=$(git ls-files 'vars/per-machine/workstation' | grep '/secret$' | sed 's|/secret$||; s|vars/per-machine/workstation/||' | sort)
+have=$(sudo -n find -L /run/secrets/vars/per-machine/workstation -type f 2>/dev/null | sed 's|.*/workstation/||' | sort)
+if [ -n "$have" ] && [ "$want" = "$have" ]; then
+  ok "R5 the running machine matches the committed secrets"
+else
+  bad "R5 running machine differs: $(comm -13 <(echo "$want") <(echo "$have") | tr '\n' ' ')"
+fi
+
+# R6: the overlay
+if systemctl is-active --quiet mycelium 2>/dev/null; then ok "R6 overlay up"; else bad "R6 overlay up"; fi
+
+# R7: the cache
+if curl -sf -m 5 http://127.0.0.1:5000/nix-cache-info >/dev/null 2>&1; then
+  ok "R7 binary cache answers"
+else
+  bad "R7 binary cache answers"
+fi
+
+# R8 and R9 need things this script will not fake
+skip "R8 CI green on HEAD   (needs a runner and a push)"
+ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo "?")
+if [ "$ahead" = "0" ]; then ok "R9 the work is on main"; else bad "R9 the work is on main ($ahead commits ahead)"; fi
+
+printf '%s\n' "${rows[@]}"
+exit "$fail"

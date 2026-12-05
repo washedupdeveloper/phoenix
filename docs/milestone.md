@@ -3,6 +3,9 @@
 **Status:** 2026-12-04. `workstation`, a WSL guest, is the fleet. Each requirement below
 names the command that proves it; the milestone is reached when every row is green.
 
+`./bin/milestone` runs the local rows and prints this table. Two rows cannot be run here —
+CI needs a runner and a push — and it reports them as `unknown` rather than guessing.
+
 ## Requirements
 
 | # | Requirement | Proof | State |
