@@ -1,6 +1,6 @@
 # Testing
 
-`nix flake check` is the gate, and the tests are part of it: `modules/flake/tests.nix` contributes to the same `checks` output as `modules/flake/checks.nix` and `modules/flake/nix-topology.nix`. There is no second command.
+`./bin/gate` is the gate, and the tests are part of it: `modules/flake/tests.nix` contributes to the same `checks` output as `modules/flake/checks.nix` and `modules/flake/nix-topology.nix`. There is no second command.
 
 ## Scope
 
@@ -114,7 +114,7 @@ Secrets in the store or a committed file are covered by `gitleaks` in the pre-co
 
 ## The gate and the git hooks
 
-`nix flake check` is the only command needed, and it runs on every commit. It covers everything: `checks.nix` builds each machine's toplevel, `nix-topology.nix` builds the diagram, `tests.nix` contributes the unit, build and e2e checks, and `checks.pre-commit` runs the lint hooks. A commit is refused unless all of it passes.
+`./bin/gate` is the only command needed, and it runs on every commit. It covers everything: `checks.nix` builds each machine's toplevel, `nix-topology.nix` builds the diagram, `tests.nix` contributes the unit, build and e2e checks, and `checks.pre-commit` runs the lint hooks. A commit is refused unless all of it passes.
 
 The pre-commit hook that invokes it is guarded, and the guard is load-bearing:
 
@@ -142,7 +142,7 @@ The lint hooks run twice per commit — once directly, once inside the gate; sec
 ## Running them
 
 ```console
-nix flake check                                 # everything, including the VM tests
+./bin/gate                                      # everything, including the VM tests
 nix build .#checks.x86_64-linux.ports           # one unit group, milliseconds
 nix build .#checks.x86_64-linux.build-etc       # one build group, seconds
 nix build .#checks.x86_64-linux.e2e-home        # one e2e test, minutes

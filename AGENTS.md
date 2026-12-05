@@ -6,7 +6,7 @@ decisions and the rejected alternatives. This is the part needed *before* editin
 ## Verify
 
 ```bash
-nix flake check --keep-going   # the gate (builds; see below)
+./bin/gate                     # the gate: builds every check (see below)
 nix fmt -- --ci                # formatting only -- treefmt runs nixfmt
 nix develop                    # nixd, statix, deadnix, nixfmt, clan-cli
 ```
@@ -15,14 +15,12 @@ nix develop                    # nixd, statix, deadnix, nixfmt, clan-cli
 treefmt formatters**, so they run on commit and a green `nix fmt` says nothing about
 them.
 
-**The whole gate runs on commit.** The `nix flake check` hook refuses a commit
-unless the linters, the machine toplevel, the topology, the unit groups and the VM
-tests all pass, so nothing is committed unchecked and `nix flake check` is the only
-command needed. The hook is guarded on `NIX_BUILD_TOP` — `nix flake check` runs
-these hooks again through `checks.pre-commit`, so without the guard the gate would
-call itself. Changing the hooks needs `nix develop` to reinstall them.
+**The whole gate runs on commit.** The `gate` hook refuses a commit unless the linters,
+the machine toplevel, the topology, the unit groups and the VM tests all pass. It is
+guarded on `NIX_BUILD_TOP`, because `checks.pre-commit` runs the hooks again, so without
+the guard the gate would call itself. Changing the hooks needs `nix develop` to reinstall them.
 
-`nix flake check` **builds**: `modules/flake/checks.nix` derives `flake.checks` from
+`./bin/gate` **builds**: `modules/flake/checks.nix` derives `flake.checks` from
 `nixosConfigurations`, so every machine's toplevel is built rather than merely
 evaluated. Without it, a machine that evaluates and fails to build would pass — the
 one failure a config repository most needs caught.

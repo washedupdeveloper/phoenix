@@ -74,7 +74,7 @@ jobs:
             || { echo "::error::/dev/kvm is not readable and writable; this runner cannot run the e2e tier"; exit 1; }
 
       # The e2e tier is three checks behind an `optionalAttrs` on x86_64. A refactor
-      # that drops one leaves `nix flake check` green over a smaller gate than the file
+      # that drops one leaves `./bin/gate` green over a smaller gate than the file
       # header promises -- the same failure as skipping the tier, only quieter. Outside
       # in, because a check cannot see its siblings without recursing.
       - name: the e2e tier exists
@@ -89,8 +89,8 @@ jobs:
             esac
           done
 
-      - name: nix flake check
-        run: nix flake check --keep-going
+      - name: gate
+        run: ./bin/gate
 
   # The specs are a gate input: a change that does not validate cannot land, and a
   # change whose work is finished but which is still open cannot land either.

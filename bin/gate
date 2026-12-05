@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# The gate.
+#
+# `nix flake check` is not the gate here: on Nix 2.35 with flake-parts it evaluates every
+# check, prints "running 0 flake checks" and exits 0 -- success while running nothing
+# (measured: the same flake layout in a bare flake runs 1, under flake-parts 0). And
+# `nix build .#checks.<system>` is refused, because the attribute is a set.
+#
+# So: name every check and let one `nix build` resolve them. Attribute paths, never
+# drvPaths -- a drvPath list comes back stale from the eval cache on a dirty tree, which
+# is the same false green one level down.
+set -uo pipefail
+sys=${1:-$(nix eval --impure --raw --expr builtins.currentSystem)}
+
+mapfile -t names < <(nix eval --impure --json ".#checks.$sys" --apply builtins.attrNames | jq -r '.[]')
+
+if [ "${#names[@]}" -eq 0 ]; then
+  echo "gate: no checks for $sys -- refusing to report success" >&2
+  exit 1
+fi
+
+args=()
+for n in "${names[@]}"; do args+=(".#checks.$sys.$n"); done
+
+echo "gate: ${#names[@]} checks on $sys"
+nix build --keep-going --no-link "${args[@]}"

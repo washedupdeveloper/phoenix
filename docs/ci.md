@@ -20,7 +20,7 @@ is availability: the machine has to be awake when you push.
 | requirement | why |
 | --- | --- |
 | Linux | `runNixOSTest` boots a guest of the host platform; it is not a macOS or Windows test |
-| Nix with flakes | the job runs `nix flake check` |
+| Nix with flakes | the job runs `./bin/gate` |
 | `/dev/kvm`, readable and writable | the VM tier; without it the e2e checks cannot run |
 | room for a NixOS closure | a cold gate builds system toplevels and test drivers |
 | admin on the repository | registering a runner is an administrative action |
