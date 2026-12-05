@@ -17,15 +17,22 @@ CI needs a runner and a push — and it reports them as `unknown` rather than gu
 | R5 | The running machine deploys only secrets the flake defines | `./bin/milestone` | green 2026-12-04 — switched to `11yc5jn…`; `/run/secrets` went 6 → 5, the extra having been the deleted monitor's |
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
-| R8 | CI runs the gate on every push to `main` | `gh run list` shows `gate` green on HEAD | **red** — runner inactive, no run since 2026-11-28 |
+| R8 | CI runs the gate on every push to `main` | `gh run list` shows `gate` green on HEAD | **red** — no runner: `services.ci-runner.enable` is false while the token path is clan's `/no-such-path` |
 | R9 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | **red** — 47 ahead |
 
 ## What is left, in order
 
 1. **R9** — push the branch, open the pull request, merge (owner). Fifty commits.
-2. **R8** — the runner: `services.github-runners.gate` needs its prompted token var, which
-   clan cannot generate without a terminal, and the first push after that is what proves the
-   row. Both are owner actions.
+2. **R8** — the runner, in two commands the terminal is required for (clan's prompt fails
+   with `termios.error` when piped). Until the token exists the service is not even defined:
+   `services.ci-runner.enable` reads the token's path against clan's `/no-such-path`.
+
+   ```console
+   clan vars generate workstation --generator github-runner-token
+   sudo nixos-rebuild switch --flake .#workstation
+   ```
+
+   Then the next push is what proves the row.
 
 R4 was measured on a clean clone (`git clone` → `./bin/gate`: 31 checks, 9 built there, exit
 0). R5 was closed by a switch on 2026-12-04.
