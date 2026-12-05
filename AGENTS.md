@@ -92,6 +92,10 @@ Each of these is a trap that yields a plausible-looking wrong result.
 
 ## Conventions
 
+- **Commit and PR text is short.** Subject <= 72 chars, no period, imperative; a PR body is
+  at most What / Why / Proof, plus Risk only when merging could break something. No
+  narration, no file-by-file walk of the diff. `git-writing`.
+
 **Priority order when sources disagree:** Clan.lol → flake-parts → Nix3. Clan
 governs, read from the revision pinned in `flake.lock`, not the website. A conflict
 means a lower-priority source is being applied where it does not belong — not a coin
