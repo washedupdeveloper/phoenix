@@ -33,6 +33,15 @@
               stages = [ "pre-commit" ];
             };
 
+            # The message standard, checked where it is written rather than in review.
+            commit-msg = {
+              enable = true;
+              name = "commit-msg";
+              entry = "bin/commit-msg";
+              language = "system";
+              stages = [ "commit-msg" ];
+            };
+
             check-added-large-files.enable = true;
 
             # Hygiene: checks that belong to the commit rather than to this

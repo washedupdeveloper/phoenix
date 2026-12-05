@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Enforces the `git-writing` standard on the message git is about to record.
+# Subject <= 72 chars, no trailing period, a blank line before any body, no narration.
+set -uo pipefail
+msg=${1:?usage: commit-msg <message-file>}
+subject=$(head -n1 "$msg")
+
+# Generated messages are not authored text.
+case "$subject" in
+  Merge* | Revert* | fixup!* | squash!*) exit 0 ;;
+esac
+
+fail() {
+  printf '\ncommit-msg: %s\n' "$*" >&2
+  printf '            see the git-writing skill: short, flat, no narration.\n\n' >&2
+  exit 1
+}
+
+[ -n "${subject//[[:space:]]/}" ] || fail "the subject is empty"
+
+len=${#subject}
+[ "$len" -le 72 ] || fail "subject is $len chars, limit is 72"
+
+case "$subject" in
+  *.) fail "the subject ends with a period" ;;
+esac
+
+if [ -n "$(sed -n '2p' "$msg" | tr -d '[:space:]')" ]; then
+  fail "line 2 is not blank -- separate the subject from the body"
+fi
+
+if hit=$(grep -inE '\b(this commit|this pr|as discussed|i first (tried|thought|attempted)|in this pr)\b' "$msg" | head -1); then
+  fail "narration in the message: ${hit#*:}"
+fi
+
+# Soft: a body line past 100 chars no longer reads in a terminal, but URLs happen.
+awk 'length > 100 { printf "commit-msg: line %d is %d chars (soft limit 100)\n", NR, length }' "$msg" >&2
+exit 0
