@@ -18,16 +18,23 @@ CI needs a runner and a push — and it reports them as `unknown` rather than gu
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
 | R8 | The CI runner is online | `systemctl is-active github-runner-workstation-gate` | green 2026-12-05 — registered, *Listening for Jobs* |
-| R9 | CI has run the gate green on a pushed commit | `gh run list` shows `gate` green on HEAD | unknown — needs a push |
+| R9 | CI has run the gate green on a pushed commit | `gh run list` shows `gate` green on HEAD | green 2026-12-05 — run `47511470316` on `a351879`, `gate: 31 checks` |
 | R10 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | **red** — 54 ahead |
 
 ## What is left, in order
 
 Both remaining rows need one push, which is the owner's.
 
-1. **R9** — push the branch and open the pull request. The next `gate` run on the runner is
-   what proves it; the runner is online and idle until then.
-2. **R10** — merge. Fifty-four commits are ahead of `origin/main`.
+1. **R10** — merge pull request #1. Fifty-five commits are ahead of `origin/main`.
+
+R9 was closed by the first real CI run: workflow_dispatch on the branch, run `47511470316`,
+which printed `gate: 31 checks on x86_64-linux` and passed. Getting there exposed two
+defects that only CI could find, both now fixed:
+
+- the runner unit hides `/dev/kvm` (`PrivateDevices = true`, closed device policy), so the
+  pre-flight failed before any check ran;
+- `./bin/gate` used `jq`, which is not on the runner's PATH, so it found no checks and
+  refused to report success -- the guard working, not a silent pass.
 
 The runner's token was generated on 2026-12-05 and its first switch exposed a defect worth
 recording: the vars generator named `github-runner-gate.service` while the unit is
