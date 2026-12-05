@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Build the architecture map.
+#
+# By default the flake is the git tree, so a file you have not staged is not in the picture.
+# `--include-untracked` forces a path flake instead: Nix copies the working directory, so
+# every file on disk counts. Same generator, same output format.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+usage() {
+  echo "usage: bin/architecture [--include-untracked]" >&2
+  exit 2
+}
+
+case "${1:-}" in
+  --include-untracked) ref="path:$PWD" ;;
+  "") ref="." ;;
+  -h | --help) usage ;;
+  *) usage ;;
+esac
+
+sys=${2:-$(nix eval --impure --raw --expr builtins.currentSystem)}
+nix build "$ref#packages.$sys.architecture" --out-link result
+echo "result/architecture.md"
+echo "result/architecture.svg"

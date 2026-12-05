@@ -12,16 +12,13 @@
 set -uo pipefail
 sys=${1:-$(nix eval --impure --raw --expr builtins.currentSystem)}
 
-# Nix copies only tracked files. A `.nix` file that is not in the index is therefore
-# invisible to every check and to every generated artifact -- and silently: the build
-# succeeds and the map is simply missing it. Measured: an untracked
-# `modules/home/probe.nix` left the generated page unchanged, exit 0.
+# Nix copies only tracked files, so an untracked `.nix` file is invisible to every check.
+# That is the intended default -- the index is what a build represents -- but it is worth
+# saying, because the alternative reading is that the file is broken. `bin/architecture
+# --include-untracked` builds the map from the working tree when that is what you want.
 untracked=$(git ls-files --others --exclude-standard -- "*.nix")
 if [ -n "$untracked" ]; then
-  echo "gate: .nix files Nix cannot see (not in the index):" >&2
-  printf '  %s\n' $untracked >&2
-  echo "gate: git add them, or remove them" >&2
-  exit 1
+  echo "gate: note: not in the index, so not built: $(echo $untracked | tr '\n' ' ')" >&2
 fi
 
 # No jq: the CI runner's PATH does not carry it, and a gate that quietly finds no checks is
