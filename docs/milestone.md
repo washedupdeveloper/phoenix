@@ -13,7 +13,7 @@ CI needs a runner and a push — and it reports them as `unknown` rather than gu
 | R1 | The machine is declared once and the gate builds it | `./bin/gate` includes `nixos-workstation` | green |
 | R2 | The gate runs every check and fails when one fails | `./bin/gate` prints `31 checks`; a planted plaintext secret makes it exit 1 | green 2026-12-04 |
 | R3 | The published tree is safe for anyone to read | `nix build .#checks.x86_64-linux.repo-secrets` | green |
-| R4 | A clean clone passes the gate | `git clone … /tmp/c && cd /tmp/c && ./bin/gate` | pending |
+| R4 | A clean clone passes the gate | `git clone … /tmp/c && cd /tmp/c && ./bin/gate` | green 2026-12-04 — 31 checks, 9 of them built in the clone |
 | R5 | The running machine is this flake's HEAD | `sudo find -L /run/secrets -type f` equals the committed secret list | **red** — still carries `mosquitto-plant-monitor`, that group was removed 2026-12-02 |
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
