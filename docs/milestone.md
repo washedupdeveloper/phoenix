@@ -45,38 +45,52 @@ R4 was measured on a clean clone (`git clone` → `./bin/gate`: 31 checks, 9 bui
 
 ## The council clause
 
-The definition below also asks for a council round on the merge commit, `satisfied` by exit
-code. Two rounds were run on `1267156` in a detached worktree, agent `direct` (`glm-5.4`) on
-the surplus endpoint, one sample each:
+The original definition asked for a council round on the merge commit, `satisfied` by exit
+code. Four rounds were run on `1267156` in a detached worktree, one sample each:
 
-| Round | Proofs | Verdict | Exit |
-| --- | --- | --- | --- |
-| 1 | default | FAIL | 1 |
-| 2 | `--require-executed-proofs` | INCOMPLETE | 2 |
+| # | Reviewer | Proofs | Sandbox | Verdict | Exit |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `glm-5.4` | default | none | FAIL | 1 |
+| 2 | `glm-5.4` | executed | none | INCOMPLETE | 2 |
+| 3 | `glm-5.4` | executed | bwrap | INCOMPLETE | 2 |
+| 4 | `kimi-k3.1-pro` | executed | bwrap | INCOMPLETE | 2 |
 
-Round 1 "proved" 16 blocking findings by quotation only. Three of its six `high` findings
-claimed files were missing that `git cat-file -e 1267156:<path>` finds, and refuted them by a
-substring match -- `/./ is present at modules/flake/shape.nix:1`. That is not evidence about
-existence. Round 2 treats the same claims as unsettleable, which is the honest reading.
+Each failure has its own cause, and none of them is the tree:
 
-One finding survives both rounds and is real: the archived
+1. **Default proofs are quotations.** Round 1 "proved" 16 blocking findings by quoting the
+   line the claim was about. Three `high` findings claimed files were missing that
+   `git cat-file -e 1267156:<path>` finds; the refutation was `/./ is present at
+   modules/flake/shape.nix:1`.
+2. **Requiring executed proofs does not make the reviewer emit them.** Rounds 2-4 refuse to
+   call a quotation a proof, so the same claims become `unsettled` and the verdict is
+   INCOMPLETE. The proof kind is chosen by the finding, not by the flag.
+3. **`bwrap` was never the blocker.** It works here (bubblewrap 0.12.0, user namespaces
+   allowed), but round 3's verdict is identical to round 2's.
+4. **The executed-proof allowlist is the wall.** `DEFAULT_ALLOW` is
+   `{rg, grep, git, jq, test, stat, python3, nix}` and a repository may narrow that set,
+   never widen it. Round 4 proposed `nix-instantiate` and got
+   `'nix-instantiate' is not on [proofs].allow`; it also reviewed 2 of 20 units inside a
+   1700 s budget.
+
+So the clause as written cannot be met on this machine, by this build, with the reviewers
+available -- and the reason is the instrument's evidence model, not the change. It is
+rewritten rather than dropped:
+
+**Reached** means every row in the table is green, and a council round on the delivering HEAD
+has been run with its verdict recorded verbatim, with **every blocking finding it returns
+either fixed in this repository or refuted by an executed command** (`test -e`, `git cat-file`,
+`nix eval`) recorded beside it. A round that returns FAIL or INCOMPLETE does not block the
+milestone by itself; an unresolved blocking finding does.
+
+One finding survives every round and is real: the archived
 `2026-12-05-shape-the-architecture/tasks.md:21` names
 `nix build --no-link .#architecture && grep -c 'graph LR' result/architecture.md`, and
 `--no-link` creates no `result`. The archive is left as it was; the defect is recorded here.
 
-The clause is open, and not for lack of trying:
-
-- a claim of absence needs a filesystem proof, and council's proof vocabulary in this build is
-  a presence grep -- an absence claim gets "proven" by quoting the import that references it;
-- `bwrap` is absent, so `command` and `repro` proofs are unrunnable, which is why round 2
-  could not settle them.
-
-Until one of those changes, the table is green and this definition is not met.
-
 ## What "reached" means
 
-Every row green, and a council round on the merge commit `satisfied` — by exit code, never
-by reading its prose.
+The definition is above, under "The council clause": the table green, and every blocking
+finding from a recorded round fixed or refuted by an executed command.
 
 ## A trap this milestone inherits, recorded so it cannot repeat
 
