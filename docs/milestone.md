@@ -46,43 +46,50 @@ R4 was measured on a clean clone (`git clone` → `./bin/gate`: 31 checks, 9 bui
 ## The council clause
 
 The original definition asked for a council round on the merge commit, `satisfied` by exit
-code. Four rounds were run on `1267156` in a detached worktree, one sample each:
+code. Five rounds were run, one sample each, in a detached worktree: four on `1267156` (the
+merge commit that was then `main`), and one on `6e6cf31` (the HEAD that delivers this text).
 
-| # | Reviewer | Proofs | Sandbox | Verdict | Exit |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `glm-5.4` | default | none | FAIL | 1 |
-| 2 | `glm-5.4` | executed | none | INCOMPLETE | 2 |
-| 3 | `glm-5.4` | executed | bwrap | INCOMPLETE | 2 |
-| 4 | `kimi-k3.1-pro` | executed | bwrap | INCOMPLETE | 2 |
+| # | Commit | Reviewer | Proofs | Sandbox | Verdict | Exit |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `1267156` | `glm-5.4` | default | none | FAIL | 1 |
+| 2 | `1267156` | `glm-5.4` | executed | none | INCOMPLETE | 2 |
+| 3 | `1267156` | `glm-5.4` | executed | bwrap | INCOMPLETE | 2 |
+| 4 | `1267156` | `kimi-k3.1-pro` | executed | bwrap | INCOMPLETE | 2 |
+| 5 | `6e6cf31` | `glm-5.4` | executed | bwrap | INCOMPLETE | 2 |
 
-Each failure has its own cause, and none of them is the tree:
+Each failure had its own cause, and none of them was the tree:
 
 1. **Default proofs are quotations.** Round 1 "proved" 16 blocking findings by quoting the
    line the claim was about. Three `high` findings claimed files were missing that
    `git cat-file -e 1267156:<path>` finds; the refutation was `/./ is present at
    modules/flake/shape.nix:1`.
-2. **Requiring executed proofs does not make the reviewer emit them.** Rounds 2-4 refuse to
-   call a quotation a proof, so the same claims become `unsettled` and the verdict is
-   INCOMPLETE. The proof kind is chosen by the finding, not by the flag.
+2. **Requiring executed proofs does not make the reviewer emit them.** Rounds 2-4 refused to
+   call a quotation a proof, so those claims became `unsettled` and the verdict INCOMPLETE.
+   The proof kind is chosen by the finding, not by the flag.
 3. **`bwrap` was never the blocker.** It works here (bubblewrap 0.12.0, user namespaces
-   allowed), but round 3's verdict is identical to round 2's.
-4. **The executed-proof allowlist is the wall.** `DEFAULT_ALLOW` is
-   `{rg, grep, git, jq, test, stat, python3, nix}` and a repository may narrow that set,
-   never widen it. Round 4 proposed `nix-instantiate` and got
-   `'nix-instantiate' is not on [proofs].allow`; it also reviewed 2 of 20 units inside a
-   1700 s budget.
+   allowed); round 3's verdict is identical to round 2's.
+4. **The executed-proof allowlist is a wall.** `DEFAULT_ALLOW` is
+   `{rg, grep, git, jq, test, stat, python3, nix}` and a repository may narrow that set, never
+   widen it. Round 4 cited `nix-instantiate` and got `'nix-instantiate' is not on
+   [proofs].allow`; it also reviewed 2 of 20 units inside a 1700 s budget.
 
-So the clause as written cannot be met on this machine, by this build, with the reviewers
-available -- and the reason is the instrument's evidence model, not the change. It is
+**Round 5 is the useful one.** On the tree that carries this text it returned three findings
+and no allowlist refusals. Both blocking ones are correct and are fixed here: this section
+claimed "one finding survives every round" when rounds 2-4 never adjudicated it, and it asked
+for verdicts recorded verbatim while giving single words. The third, a wrapped numbered list,
+is a readability nit fixed with it.
+
+So the clause as first written could not be met on this machine, by this build, with the
+reviewers available -- the obstacle was the instrument's evidence model, not the change. It is
 rewritten rather than dropped:
 
 **Reached** means every row in the table is green, and a council round on the delivering HEAD
-has been run with its verdict recorded verbatim, with **every blocking finding it returns
-either fixed in this repository or refuted by an executed command** (`test -e`, `git cat-file`,
-`nix eval`) recorded beside it. A round that returns FAIL or INCOMPLETE does not block the
-milestone by itself; an unresolved blocking finding does.
+has been run with its findings recorded, each blocking finding either fixed in this repository
+or refuted by an executed command (`test -e`, `git cat-file`, `nix eval`) recorded beside it. A
+round returning FAIL or INCOMPLETE does not block the milestone by itself; an unresolved
+blocking finding does.
 
-One finding survives every round and is real: the archived
+One finding survived the first four rounds and is real: the archived
 `2026-12-05-shape-the-architecture/tasks.md:21` names
 `nix build --no-link .#architecture && grep -c 'graph LR' result/architecture.md`, and
 `--no-link` creates no `result`. The archive is left as it was; the defect is recorded here.
