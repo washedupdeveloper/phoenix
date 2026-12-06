@@ -18,8 +18,8 @@ CI needs a runner and a push — and it reports them as `unknown` rather than gu
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
 | R8 | The CI runner is online | `systemctl is-active github-runner-workstation-gate` | green 2026-12-05 — registered, *Listening for Jobs* |
-| R9 | CI has run the gate green on a pushed commit | `gh run list` shows `gate` green on HEAD | green 2026-12-05 — run `47518104094` on `c6bda27`, `gate: 31 checks` |
-| R10 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | **red** — 60 ahead |
+| R9 | CI has run the gate green on a pushed commit | `gh run list` shows `gate` green on HEAD | green 2026-12-06 — run `47587405183` on `1267156`, the merge commit |
+| R10 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | **green** 2026-12-06 — merged as `1267156` (`#2`) |
 
 ## What is left, in order
 
