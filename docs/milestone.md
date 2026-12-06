@@ -46,17 +46,32 @@ R4 was measured on a clean clone (`git clone` → `./bin/gate`: 31 checks, 9 bui
 ## The council clause
 
 The definition below also asks for a council round on the merge commit, `satisfied` by exit
-code. It has **not** been run. Measured 2026-12-06:
+code. Two rounds were run on `1267156` in a detached worktree, agent `direct` (`glm-5.4`) on
+the surplus endpoint, one sample each:
 
-- `council doctor` reports `fail bwrap -- not on PATH`, and a review is refused without
-  `--no-sandbox`;
-- the `hermes` adapter answers a 44.5 s probe, but a review creates no run directory and
-  prints nothing for 500 s — twice, on a detached worktree at `1267156`;
-- the `direct` adapter reports `not installed or not executable` once
-  `COUNCIL_DIRECT_MODEL`, `COUNCIL_DIRECT_API_KEY` and `COUNCIL_DIRECT_BASE_URL` are set.
+| Round | Proofs | Verdict | Exit |
+| --- | --- | --- | --- |
+| 1 | default | FAIL | 1 |
+| 2 | `--require-executed-proofs` | INCOMPLETE | 2 |
 
-Closing it needs the `direct` extra built, or `bwrap` on PATH. Until one of those is true,
-the table is green and the definition is not met.
+Round 1 "proved" 16 blocking findings by quotation only. Three of its six `high` findings
+claimed files were missing that `git cat-file -e 1267156:<path>` finds, and refuted them by a
+substring match -- `/./ is present at modules/flake/shape.nix:1`. That is not evidence about
+existence. Round 2 treats the same claims as unsettleable, which is the honest reading.
+
+One finding survives both rounds and is real: the archived
+`2026-12-05-shape-the-architecture/tasks.md:21` names
+`nix build --no-link .#architecture && grep -c 'graph LR' result/architecture.md`, and
+`--no-link` creates no `result`. The archive is left as it was; the defect is recorded here.
+
+The clause is open, and not for lack of trying:
+
+- a claim of absence needs a filesystem proof, and council's proof vocabulary in this build is
+  a presence grep -- an absence claim gets "proven" by quoting the import that references it;
+- `bwrap` is absent, so `command` and `repro` proofs are unrunnable, which is why round 2
+  could not settle them.
+
+Until one of those changes, the table is green and this definition is not met.
 
 ## What "reached" means
 
