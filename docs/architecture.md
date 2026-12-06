@@ -6,12 +6,13 @@ next move.
 
 ```mermaid
 graph LR
-subgraph flake["modules/flake — 15 files, once per system"]
+subgraph flake["modules/flake — 16 files, once per system"]
   architecture_nix["architecture.nix"]
   atomvm_nix["atomvm.nix"]
   checks_nix["checks.nix"]
   devshell_nix["devshell.nix"]
   git_hooks_nix["git-hooks.nix"]
+  map_eval_nix["map-eval.nix"]
   nix_topology_nix["nix-topology.nix"]
   openspec_nix["openspec.nix"]
   packages_nix["packages.nix"]
@@ -54,7 +55,7 @@ subgraph machines["machines — 1"]
 
 | Domain | Audience | Kept there by | Files | Contents |
 | --- | --- | --- | --- | --- |
-| `modules/flake/` | once per system | R3 | 15 | `architecture.nix`, `atomvm.nix`, `checks.nix`, `devshell.nix`, `git-hooks.nix`, `nix-topology.nix`, `openspec.nix`, `packages.nix`, `repo-checks.nix`, `runner.nix`, `sandbox-checks.nix`, `sandbox.nix`, `shape.nix`, `tests.nix`, `treefmt.nix` |
+| `modules/flake/` | once per system | R3 | 16 | `architecture.nix`, `atomvm.nix`, `checks.nix`, `devshell.nix`, `git-hooks.nix`, `map-eval.nix`, `nix-topology.nix`, `openspec.nix`, `packages.nix`, `repo-checks.nix`, `runner.nix`, `sandbox-checks.nix`, `sandbox.nix`, `shape.nix`, `tests.nix`, `treefmt.nix` |
 | `modules/clanServices/` | per machine set | R4 | 6 | `base-system`, `wsl`, `importer`, `mycelium`, `sshd`, `users` |
 | `modules/home/` | per user | R6 | 3 | `git.nix`, `jj.nix`, `shell.nix` |
 | `machines/` | per machine | R5 | 1 | `workstation` |

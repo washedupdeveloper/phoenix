@@ -97,6 +97,7 @@
         ./modules/flake/sandbox-checks.nix
         ./modules/flake/shape.nix
         ./modules/flake/architecture.nix
+        ./modules/flake/map-eval.nix
       ];
 
       # One system, because one platform is targeted. A system must be declared here
