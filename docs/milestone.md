@@ -3,8 +3,8 @@
 **Status:** 2026-12-04. `workstation`, a WSL guest, is the fleet. Each requirement below
 names the command that proves it; the milestone is reached when every row is green.
 
-`./bin/milestone` runs the local rows and prints this table. Two rows cannot be run here —
-CI needs a runner and a push — and it reports them as `unknown` rather than guessing.
+`./bin/milestone` runs the rows and prints this table. R9 needs the network and a token; with
+neither it reports `unknown` rather than guessing at a pass.
 
 ## Requirements
 
@@ -18,18 +18,16 @@ CI needs a runner and a push — and it reports them as `unknown` rather than gu
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
 | R8 | The CI runner is online | `systemctl is-active github-runner-workstation-gate` | green 2026-12-05 — registered, *Listening for Jobs* |
-| R9 | CI has run the gate green on a pushed commit | `gh run list` shows `gate` green on HEAD | green 2026-12-06 — run `47587405183` on `1267156`, the merge commit |
-| R10 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | **green** 2026-12-06 — merged as `1267156` (`#2`) |
+| R9 | CI has run the gate green on a pushed commit | `./bin/milestone` queries the API for a green run on HEAD | green 2026-12-06 — run `47644686735` on `b0b4325` |
+| R10 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | green 2026-12-06 — merged as `b0b4325` |
 
-## What is left, in order
+## How the last rows were closed
 
-Both remaining rows need one push, which is the owner's.
+R10 was merged as `b0b4325`; R9 is now measured rather than assumed -- `./bin/milestone`
+asks the API for a green run on HEAD and reports `unknown` when it cannot.
 
-1. **R10** — merge pull request #1. Fifty-five commits are ahead of `origin/main`.
-
-R9 was closed by the first real CI run: workflow_dispatch on the branch, run `47511470316`,
-which printed `gate: 31 checks on x86_64-linux` and passed. Getting there exposed two
-defects that only CI could find, both now fixed:
+The first real CI run, `47511470316`, printed `gate: 31 checks on x86_64-linux`. Getting
+there exposed two defects that only CI could find, both fixed:
 
 - the runner unit hides `/dev/kvm` (`PrivateDevices = true`, closed device policy), so the
   pre-flight failed before any check ran;

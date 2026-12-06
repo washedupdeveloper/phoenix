@@ -72,8 +72,21 @@ else
   bad "R8 the CI runner is online"
 fi
 
-# R9 and R10 need a push, which this script will not fake
-skip "R9 gate green on a pushed commit   (needs the network; see the PR checks)"
+# R9: CI ran the gate green on the pushed HEAD. Proving it needs the network and a token;
+# with neither this is unknown, never a pass. A run on a different commit proves nothing.
+head_sha=$(git rev-parse HEAD 2>/dev/null)
+tok=$(grep -oE 'oauth_token:[[:space:]]*[^[:space:]]+' "$HOME/.config/gh/hosts.yml" 2>/dev/null | sed 's/oauth_token:[[:space:]]*//' | head -1)
+ci=""
+if [ -n "$tok" ] && [ -n "$head_sha" ]; then
+  ci=$(GH_TOKEN="$tok" nix run nixpkgs#gh -- run list --commit "$head_sha" --limit 1 \
+        --json status,conclusion --jq '.[0] | "\(.status)/\(.conclusion)"' 2>/dev/null)
+fi
+case "$ci" in
+  completed/success) ok "R9 CI ran the gate green on HEAD (${head_sha:0:7})" ;;
+  "")                skip "R9 gate green on a pushed commit   (no token or no network)" ;;
+  *)                 bad "R9 gate green on a pushed commit   (HEAD ${head_sha:0:7}: $ci)" ;;
+esac
+
 ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo "?")
 if [ "$ahead" = "0" ]; then ok "R10 the work is on main"; else bad "R10 the work is on main ($ahead commits ahead)"; fi
 
