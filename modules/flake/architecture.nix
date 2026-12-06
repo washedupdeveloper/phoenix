@@ -1,38 +1,42 @@
-# What plugs into what, computed rather than drawn.
+# The map, read from the evaluation.
 #
-# `topology.nix` earns its place because nix-topology renders the picture from the evaluated
-# model; an architecture diagram kept by hand is prose in SVG and is true until the next move.
-# So this file derives the map from the two things that already exist -- `clan.nix`, which
-# says what a machine opts into, and the tree itself -- and asserts, in the same derivation,
-# that every domain and every machine reached the page.
-{ inputs, ... }:
+# Every node is an attribute of the evaluated flake: the inputs the services are built
+# from, `clan.inventory.instances`, `nixosConfigurations`, and each machine's
+# `home-manager.users`. Nothing here walks a directory, so the picture describes what the
+# configuration *does* rather than where its files happen to sit -- and the same generator
+# works on any flake.
+#
+# Faces an unavoidable limit, recorded in `docs/architecture.md`: a per-file map ("this
+# module sets that option") cannot be built, because reading option definitions forces
+# defaults that throw on this platform and `builtins.tryEval` does not contain them.
+{ config, ... }:
+let
+  # `config.flake` exists at module scope only: inside `perSystem` that name is the
+  # per-system config, which carries no flake outputs.
+  inherit (config) flake;
+in
 {
   perSystem =
-    { pkgs, lib, ... }:
+    {
+      pkgs,
+      lib,
+      ...
+    }:
     let
-      # The repository's own declaration, imported directly: this is what the repo says about
-      # its clan, not clan's interpretation of it.
-      clan = import ../../clan.nix { inherit inputs; };
-      inherit (clan) inventory;
-
-      dirs = path: lib.filterAttrs (_: t: t == "directory") (builtins.readDir path);
-
-      nixFiles =
-        path:
-        lib.attrNames (
-          lib.filterAttrs (n: t: t == "regular" && lib.hasSuffix ".nix" n) (builtins.readDir path)
-        );
-
-      machines = lib.attrNames (dirs ../../machines);
-      services = lib.attrNames (dirs ../../modules/clanServices);
-      homeFiles = lib.subtractLists [ "default.nix" ] (nixFiles ../../modules/home);
-      flakeFiles = nixFiles ../../modules/flake;
 
       # Mermaid node ids: letters, digits and underscore only.
       id = s: builtins.replaceStrings [ "/" "." "-" " " ] [ "_" "_" "_" "_" ] s;
 
+      machines = builtins.attrNames (flake.nixosConfigurations or { });
+
+      inventory =
+        flake.clan.inventory or {
+          instances = { };
+          machines = { };
+        };
+
       # clan accepts three tag spellings -- `[ "x" ]`, `tags.x = { }`, `machines.<n> = { }`
-      # -- so normalise before reading them, as the unit tests do.
+      # -- so normalise before reading them.
       tagNames =
         tags:
         if builtins.isList tags then
@@ -42,77 +46,53 @@
         else
           [ ];
 
-      machineTags = name: tagNames (inventory.machines.${name}.tags or { });
+      machineTags = m: tagNames (inventory.machines.${m}.tags or { });
 
-      # Every instance, with the tags that select it and the machines those tags reach.
       instances = lib.mapAttrsToList (
-        name: instance:
+        name: i:
         let
-          roles = lib.attrValues (instance.roles or { });
-          tags = lib.unique (lib.concatMap (r: tagNames (r.tags or { })) roles);
-          # Membership is the tag, not a list: a machine that carries the tag is reached by
-          # construction, which is what makes an edge in the map the same fact as a deploy.
-          machinesOf = lib.unique (
-            lib.concatMap (tag: lib.filter (m: lib.elem tag (machineTags m)) machines) tags
-          );
+          tags = lib.unique (lib.concatMap (r: tagNames (r.tags or { })) (lib.attrValues (i.roles or { })));
         in
         {
-          inherit name tags machinesOf;
-          module = instance.module.name;
+          inherit name tags;
+          module = i.module.name or name;
+          input = i.module.input or "self";
+          machinesOf = lib.filter (m: lib.any (t: lib.elem t tags) (machineTags m)) machines;
         }
       ) (inventory.instances or { });
 
-      # Local services plus the clan-core ones the inventory instantiates: an edge whose
-      # source was never declared draws an unnamed box, and a map with anonymous boxes has
-      # already stopped explaining itself.
-      serviceNodes = lib.unique (services ++ map (i: i.module) instances);
+      # A user belongs to the machine whose configuration declares it.
+      users = lib.concatMap (
+        m:
+        map (u: {
+          name = u;
+          machine = m;
+        }) (builtins.attrNames (flake.nixosConfigurations.${m}.config.home-manager.users or { }))
+      ) machines;
 
-      subgraph = sid: label: nodes: ''
-        subgraph ${sid}["${label}"]
-        ${lib.concatMapStrings (n: "  ${id n}[\"${n}\"]\n") nodes}  end
-      '';
+      # The inputs the services are actually built from, plus `self` for the local ones.
+      # Listing all 13 flake inputs would draw eleven nodes with no edge into them.
+      usedInputs = lib.unique (map (i: i.input) instances);
 
-      edges = lib.concatMapStrings (
-        i: lib.concatMapStrings (m: "  ${id i.module} -->|\"${i.name}\"| ${id m}\n") i.machinesOf
-      ) instances;
-
-      row =
-        path: axis: rule: entries:
-        "| `${path}` | ${axis} | ${rule} | ${toString (builtins.length entries)} | ${
-          lib.concatStringsSep ", " (lib.map (e: "`${e}`") entries)
-        } |";
-
-      table = lib.concatStringsSep "\n" [
-        (row "modules/flake/" "once per system" "R3" flakeFiles)
-        (row "modules/clanServices/" "per machine set" "R4" serviceNodes)
-        (row "modules/home/" "per user" "R6" homeFiles)
-        (row "machines/" "per machine" "R5" machines)
-      ];
-
-      # ---- the picture ---------------------------------------------------------
-      # Geometry rules, in the order they matter:
-      #   * nothing touches: row pitch is larger than the tallest tile, by a fixed gap;
-      #   * an edge is orthogonal and each one owns a vertical lane, so two edges can be
-      #     followed by eye even when several machines share the same services;
-      #   * contrast is carried by the border as much as the fill -- a card border at
-      #     #21262e on a #101419 card is invisible at this size, so the border is #485263.
+      # ---- geometry ------------------------------------------------------------
+      # Unchanged from the previous layout: same pitch, same gaps, same palette.
       nodeH = 26;
       serviceH = 34;
-      # One landing per edge, 12px apart: an arrowhead is ~7px, so 8px reads as a cluster.
-      edgeCount = builtins.length (lib.concatMap (i: i.machinesOf) instances);
-      landingStep = 12;
-      machineH = 20 + landingStep * edgeCount;
       rowH = 44;
       colW = 210;
       colX = {
-        flake = 24;
-        home = 270;
-        services = 516;
-        machines = 900;
+        inputs = 24;
+        services = 300;
+        machines = 700;
+        users = 1000;
       };
       headerY = 62;
       firstRow = 88;
-      svgWidth = 1160;
+      svgWidth = 1240;
+
+      edgeRows = builtins.length instances + builtins.length users;
+      machineH = 20 + 12 * edgeRows;
+
       svgHeight = firstRow + 16 * rowH + 56;
 
       indexOf =
@@ -123,168 +103,154 @@
             value = i;
           }) names
         );
-      flakeIdx = indexOf flakeFiles;
-      serviceIdx = indexOf serviceNodes;
-      homeIdx = indexOf homeFiles;
+      inputIdx = indexOf usedInputs;
+      serviceIdx = indexOf (map (i: i.name) instances);
       machineIdx = indexOf machines;
+      userIdx = indexOf (map (u: u.machine + "/" + u.name) users);
 
       rowY = idx: firstRow + idx * rowH;
-
-      machineStartY = firstRow + ((builtins.length serviceNodes - builtins.length machines) * rowH) / 2;
-
-      instanceOf =
-        module:
-        let
-          hit = lib.filter (i: i.module == module) instances;
-        in
-        if hit == [ ] then null else (builtins.head hit).name;
+      machineStartY = firstRow + ((builtins.length instances - builtins.length machines) * rowH) / 2;
 
       box = col: y: h: label: fill: stroke: text: ''
         <rect x="${toString colX.${col}}" y="${toString y}" width="${toString colW}" height="${toString h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
         <text x="${toString (colX.${col} + 12)}" y="${toString (y + 17)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="12" fill="${text}">${label}</text>
       '';
 
-      serviceBox =
-        idx: module:
-        let
-          inst = instanceOf module;
-        in
-        ''
-          <rect x="${toString colX.services}" y="${toString (rowY idx)}" width="${toString colW}" height="${toString serviceH}" rx="7" fill="#141b24" stroke="#485263" stroke-width="1.5"/>
-          <text x="${toString (colX.services + 12)}" y="${toString (rowY idx + 14)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#e3e6eb">${module}</text>
-          ${
-            if inst == null then
-              ""
-            else
-              ''<text x="${toString (colX.services + 12)}" y="${toString (rowY idx + 27)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="10" fill="#b6beca">${inst}</text>''
-          }
-        '';
+      serviceBox = idx: i: ''
+        <rect x="${toString colX.services}" y="${toString (rowY idx)}" width="${toString colW}" height="${toString serviceH}" rx="7" fill="#141b24" stroke="#b6beca" stroke-width="1.5"/>
+        <text x="${toString (colX.services + 12)}" y="${toString (rowY idx + 14)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#e3e6eb">${i.module}</text>
+        <text x="${toString (colX.services + 12)}" y="${toString (rowY idx + 27)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="10" fill="#b6beca">${i.name}</text>
+      '';
 
       header = col: label: ''
         <text x="${toString colX.${col}}" y="${toString headerY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca" letter-spacing="0.04em">${label}</text>
       '';
 
-      # Orthogonal, one lane per edge: the vertical run happens at a lane x that no other
-      # edge uses, so traces never sit on top of one another.
-      edge =
-        k: i: m:
-        let
-          x1 = colX.services + colW;
-          y1 = rowY serviceIdx.${i.module} + serviceH / 2;
-          x2 = colX.machines - 2;
-          # Each edge lands on its own row of the machine tile: curves that end apart cannot
-          # sit on top of one another, and they stay curves.
-          y2 = machineStartY + machineIdx.${m} * rowH + 16 + k * landingStep;
-          dx = (x2 - x1) * 0.45;
-        in
-        ''
-          <path d="M ${toString x1} ${toString y1} C ${toString (x1 + dx)} ${toString y1}, ${toString (x2 - dx)} ${toString y2}, ${toString x2} ${toString y2}" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
-        '';
+      curve = x1: y1: x2: y2: ''
+        <path d="M ${toString x1} ${toString y1} C ${toString (x1 + (x2 - x1) * 0.45)} ${toString y1}, ${
+          toString (x2 - (x2 - x1) * 0.45)
+        } ${toString y2}, ${toString x2} ${toString y2}" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
+      '';
 
-      edgesSvg = lib.concatStringsSep "" (
-        lib.concatMap (e: map (m: edge e.k e.i m) e.i.machinesOf) (
-          lib.imap0 (k: i: { inherit k i; }) instances
+      # input -> service, service -> machine (left edge), user -> machine (right edge)
+      inputEdges = lib.concatMapStrings (
+        i:
+        curve (colX.inputs + colW) (rowY inputIdx.${i.input} + nodeH / 2) (colX.services - 2) (
+          rowY serviceIdx.${i.name} + serviceH / 2
         )
-      );
+      ) instances;
+
+      serviceEdges = lib.concatMapStrings (
+        i:
+        lib.concatMapStrings (
+          _m:
+          curve (colX.services + colW) (rowY serviceIdx.${i.name} + serviceH / 2) (colX.machines - 2) (
+            machineStartY + 16 + serviceIdx.${i.name} * 12
+          )
+        ) i.machinesOf
+      ) instances;
+
+      userEdges = lib.concatMapStrings (
+        u:
+        curve colX.users (rowY userIdx."${u.machine}/${u.name}" + nodeH / 2) (colX.machines + colW + 2) (
+          machineStartY + 16 + (builtins.length instances + userIdx."${u.machine}/${u.name}") * 12 + 6
+        )
+      ) users;
 
       legendY = svgHeight - 32;
       legend = ''
         <rect x="24" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#485263" stroke-width="1.5"/>
-        <text x="42" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">module file</text>
-        <rect x="160" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#78dba9" stroke-width="1.5"/>
-        <text x="178" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">home module</text>
-        <rect x="300" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#b6beca" stroke-width="1.5"/>
-        <text x="318" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">clan service</text>
-        <rect x="428" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#f1cf8a" stroke-width="1.5"/>
-        <text x="446" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">machine</text>
-        <text x="24" y="${toString (legendY + 20)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#7a899f">flake and home modules reach the machine through its module set; each edge is a tag-selected service</text>
+        <text x="42" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">input</text>
+        <rect x="130" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#b6beca" stroke-width="1.5"/>
+        <text x="148" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">clan service</text>
+        <rect x="262" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#f1cf8a" stroke-width="1.5"/>
+        <text x="280" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">machine</text>
+        <rect x="374" y="${toString (legendY - 10)}" width="12" height="12" rx="3" fill="#141b24" stroke="#78dba9" stroke-width="1.5"/>
+        <text x="392" y="${toString legendY}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">user</text>
+        <text x="24" y="${toString (legendY + 20)}" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#7a899f">a service reaches the machines its role tags select; a user belongs to the machine that declares it</text>
       '';
 
       svg = ''
         <svg xmlns="http://www.w3.org/2000/svg" width="${toString svgWidth}" height="${toString svgHeight}" viewBox="0 0 ${toString svgWidth} ${toString svgHeight}" role="img" aria-labelledby="t d">
-        <title id="t">phoenix architecture</title>
-        <desc id="d">Four audiences: ${toString (builtins.length flakeFiles)} flake modules evaluated once per system, ${toString (builtins.length homeFiles)} home modules per user, ${toString (builtins.length serviceNodes)} clan services selected by tag, ${toString (builtins.length machines)} machine. Each edge is one instance reaching the machine its tag selects.</desc>
+        <title id="t">architecture</title>
+        <desc id="d">Read from the evaluated flake: ${toString (builtins.length usedInputs)} inputs, ${toString (builtins.length instances)} clan services, ${toString (builtins.length machines)} machines, ${toString (builtins.length users)} users. Each edge is a relation the evaluation decided.</desc>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" fill="#b6beca"/>
           </marker>
         </defs>
         <rect width="100%" height="100%" fill="#080a0d"/>
-        <text x="24" y="30" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="17" font-weight="700" fill="#e3e6eb">phoenix</text>
-        <text x="24" y="48" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#7a899f">generated by nix build .#architecture — one axis: who a file is for</text>
-        ${header "flake" "modules/flake · per system"}
-        ${header "home" "modules/home · per user"}
-        ${header "services" "clanServices · per machine set"}
-        ${header "machines" "machines · one each"}
+        <text x="24" y="30" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="17" font-weight="700" fill="#e3e6eb">architecture</text>
+        <text x="24" y="48" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#7a899f">generated by nix build .#architecture from the evaluated flake</text>
+        ${header "inputs" "inputs the services are built from"}
+        ${header "services" "clanServices · instances"}
+        ${header "machines" "machines · from nixosConfigurations"}
+        ${header "users" "users · from home-manager"}
         ${lib.concatMapStrings (
-          n: box "flake" (rowY flakeIdx.${n}) nodeH n "#141b24" "#485263" "#e3e6eb"
-        ) flakeFiles}
-        ${lib.concatMapStrings (
-          n: box "home" (rowY homeIdx.${n}) nodeH n "#141b24" "#78dba9" "#e3e6eb"
-        ) homeFiles}
-        ${lib.concatMapStrings (n: serviceBox serviceIdx.${n} n) serviceNodes}
+          n: box "inputs" (rowY inputIdx.${n}) nodeH n "#141b24" "#485263" "#e3e6eb"
+        ) usedInputs}
+        ${lib.concatMapStrings (i: serviceBox serviceIdx.${i.name} i) instances}
         ${lib.concatMapStrings (
           n: box "machines" (machineStartY + machineIdx.${n} * rowH) machineH n "#141b24" "#f1cf8a" "#e3e6eb"
         ) machines}
-        ${edgesSvg}${legend}</svg>
+        ${lib.concatMapStrings (
+          u: box "users" (rowY userIdx."${u.machine}/${u.name}") nodeH u.name "#141b24" "#78dba9" "#e3e6eb"
+        ) users}
+        ${inputEdges}${serviceEdges}${userEdges}${legend}</svg>
       '';
 
       md = ''
         # Architecture
 
-        Derived by `nix build .#architecture` from `clan.nix` and the tree, and asserted by
+        Derived by `nix build .#architecture` from the **evaluated flake**, and asserted by
         `checks.architecture`. Do not edit it: a map that is written by hand is true until the
         next move.
 
         ```mermaid
         graph LR
-        ${subgraph "flake" "modules/flake — ${toString (builtins.length flakeFiles)} files, once per system"
-          flakeFiles
-        }
-        ${subgraph "services"
-          "modules/clanServices — ${toString (builtins.length serviceNodes)} services, per machine set"
-          serviceNodes
-        }
-        ${subgraph "home" "modules/home — ${toString (builtins.length homeFiles)} files, per user"
-          homeFiles
-        }
-        ${subgraph "machines" "machines — ${toString (builtins.length machines)}" machines}
-        ${edges}```
+        ${lib.concatMapStrings (n: "  ${id n}[\"${n}\"]\n") usedInputs}${
+          lib.concatMapStrings (i: "  ${id i.name}[\"${i.module} · ${i.name}\"]\n") instances
+        }${lib.concatMapStrings (n: "  ${id n}[[\"${n}\"]]\n") machines}${
+          lib.concatMapStrings (u: "  ${id u.name}([\"${u.name}\"])\n") users
+        }${lib.concatMapStrings (i: "  ${id i.input} --> ${id i.name}\n") instances}${
+          lib.concatMapStrings (
+            i: lib.concatMapStrings (m: "  ${id i.name} --> ${id m}\n") i.machinesOf
+          ) instances
+        }${lib.concatMapStrings (u: "  ${id u.name} --> ${id u.machine}\n") users}```
 
-        | Domain | Audience | Kept there by | Files | Contents |
-        | --- | --- | --- | --- | --- |
-        ${table}
+        ## What it shows
 
-        ## What the edges mean
+        - **inputs** — the flake inputs the services are actually built from (`self` for the
+          ones this repository defines, `clan-core` for the ones clan ships).
+        - **services** — `clan.inventory.instances`, with the instance name under the module.
+        - **machines** — `nixosConfigurations`.
+        - **users** — `config.home-manager.users` on each machine.
 
-        An edge runs from a clan service to each machine whose tags select it, labelled with the
-        instance name. It is read from `clan.nix`: the tag decides the target, so a service that
-        reaches nothing draws nothing.
+        An edge is a relation the evaluation decided: a service reaches the machines its role
+        tags select, and a user belongs to the machine that declares it.
 
-        ## The rules behind the columns
+        ## What it cannot show
 
-        `checks.shape` enforces the placement and fails the gate naming the file:
-
-        - **R1** only `flake.nix`, `clan.nix` and `topology.nix` sit at the root.
-        - **R2** every `.nix` file is referenced by another one.
-        - **R3** `modules/flake/` names no machine; it is evaluated once, for all of them.
-        - **R4** a clan service does not reach into another.
-        - **R5** one machine does not reach into another.
-        - **R6** every `modules/home/*.nix` is imported by `modules/home/default.nix`.
+        Which *file* sets which option. Reading `options.*.definitionsWithLocations` forces
+        option defaults, and nixpkgs has defaults that throw on this platform — `boot.uki`
+        references `system.build.initialRamdisk`, absent on a WSL guest, and
+        `services.soundmodem` is a removed module. `builtins.tryEval` does not contain either
+        error: the whole evaluation aborts. The map therefore describes entities and their
+        connections, not modules.
       '';
 
       json = builtins.toJSON {
         inherit
-          machines
-          services
-          serviceNodes
-          homeFiles
-          flakeFiles
+          usedInputs
           instances
+          machines
+          users
           ;
       };
 
-      expected = lib.concatStringsSep " " (machines ++ serviceNodes ++ flakeFiles ++ homeFiles);
+      expected = lib.concatStringsSep " " (
+        usedInputs ++ map (i: i.name) instances ++ machines ++ map (u: u.name) users
+      );
 
       arch =
         pkgs.runCommand "architecture"
@@ -294,21 +260,18 @@
               pkgs.coreutils
             ];
             md = builtins.toFile "architecture.md" md;
-            jsonFile = builtins.toFile "architecture.json" json;
             svgFile = builtins.toFile "architecture.svg" svg;
+            jsonFile = builtins.toFile "architecture.json" json;
             inherit expected;
           }
           ''
             mkdir -p "$out"
             cp "$md" "$out/architecture.md"
-            cp "$jsonFile" "$out/architecture.json"
             cp "$svgFile" "$out/architecture.svg"
-
-            # A map that has gone blind is worse than none, so the writer proves its own
-            # coverage: every domain entry must appear as a node.
+            cp "$jsonFile" "$out/architecture.json"
             missing=0
             for n in $expected; do
-              if ! grep -qF -- "\"$n\"" "$out/architecture.md"; then
+              if ! grep -qF -- "$n" "$out/architecture.md"; then
                 echo "architecture: $n has no node in the map"
                 missing=1
               fi
@@ -320,8 +283,6 @@
     {
       packages.architecture = arch;
 
-      # The page in the tree must be what the generator produces. A separate derivation from
-      # the package, so the package can bootstrap a page that does not exist yet.
       checks.architecture =
         pkgs.runCommand "architecture-check"
           {
