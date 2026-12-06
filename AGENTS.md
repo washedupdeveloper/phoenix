@@ -69,10 +69,13 @@ time — that mistake is what this split exists to make visible.
 | R5 | One machine does not reach into another | a machine is its own boundary |
 | R6 | Every `modules/home/*.nix` is imported by `modules/home/default.nix` | the user axis has one seam |
 
-`nix build .#architecture` renders the map from `clan.nix` and the tree: `result/architecture.md`
-as Mermaid, `result/architecture.json` for anything that wants to query it. The same derivation is
-`checks.architecture`, so a map that omits a domain or a machine fails the gate rather than going
-quietly stale.
+`nix build .#architecture` renders the map from the **evaluated flake**, not the tree: machines
+from `nixosConfigurations`, services and their role tags from `clan.inventory`, the users each
+machine declares in `home-manager.users`, and the inputs the services are built from. It writes
+`result/architecture.md` as Mermaid and `result/architecture.json` for anything that wants to
+query it. The same derivation is `checks.architecture`, so a map that omits a machine or a
+service fails the gate; and `checks.map-eval` fails it if the generator reads a directory or
+imports a file by path, which is how a map of the layout would come back.
 
 ## Invariants
 
