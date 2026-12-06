@@ -15,6 +15,18 @@
           ];
 
           hooks = {
+            # The map is generated, so regenerating it is not a decision a person should have
+            # to remember: this runs before the gate and rewrites `docs/` only when the
+            # tracked tree no longer matches. `treefmt` repairs formatting the same way.
+            architecture = {
+              enable = true;
+              name = "architecture";
+              entry = "bin/architecture --hook";
+              language = "system";
+              pass_filenames = false;
+              stages = [ "pre-commit" ];
+            };
+
             treefmt.enable = true;
 
             # The whole gate on every commit. The `NIX_BUILD_TOP` guard is

@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# The architecture map: build it, and (by default) put it where the repository keeps it.
+#
+#   bin/architecture                    build from the git index, update docs/
+#   bin/architecture --include-untracked build from the working tree, preview only
+#   bin/architecture --hook             what the pre-commit hook runs: quiet, only on change
+#
+# The index is what a build represents, so the tracked build is the one written to `docs/`.
+# A working-tree build includes files git does not know about, which is useful to look at and
+# wrong to commit; it never writes to `docs/`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+usage() {
+  echo "usage: bin/architecture [--include-untracked | --hook]" >&2
+  exit 2
+}
+
+mode=docs
+for a in "$@"; do
+  case "$a" in
+    --include-untracked) mode=preview ;;
+    --hook) mode=hook ;;
+    -h | --help) usage ;;
+    *) usage ;;
+  esac
+done
+
+# The pre-commit hook also runs inside `checks.pre-commit`, where there is no repository to
+# write to: the same guard the gate hook uses.
+if [ "$mode" = hook ] && [ -n "${NIX_BUILD_TOP:-}" ]; then
+  exit 0
+fi
+
+sys=$(nix eval --impure --raw --expr builtins.currentSystem)
+if [ "$mode" = preview ]; then
+  ref="path:$PWD"
+else
+  ref="."
+fi
+
+nix build "$ref#packages.$sys.architecture" --out-link result
+out=$(readlink -f result)
+
+if [ "$mode" = preview ]; then
+  echo "preview: the working tree, untracked files included"
+  echo "  $out/architecture.md"
+  echo "  $out/architecture.svg"
+  echo "not written to docs/: the index is what a build represents"
+  exit 0
+fi
+
+changed=0
+for f in architecture.md architecture.svg; do
+  if ! cmp -s "$out/$f" "docs/$f"; then
+    cp "$out/$f" "docs/$f"
+    changed=1
+  fi
+done
+
+if [ "$changed" -eq 1 ] && [ "$mode" = hook ]; then
+  git add docs/architecture.md docs/architecture.svg
+fi
+
+case "$changed:$mode" in
+  1:docs) echo "architecture: docs updated from the current index" ;;
+  1:hook) echo "architecture: docs updated" ;;
+  *) echo "architecture: docs already current" ;;
+esac

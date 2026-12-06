@@ -12,6 +12,15 @@
 set -uo pipefail
 sys=${1:-$(nix eval --impure --raw --expr builtins.currentSystem)}
 
+# Nix copies only tracked files, so an untracked `.nix` file is invisible to every check.
+# That is the intended default -- the index is what a build represents -- but it is worth
+# saying, because the alternative reading is that the file is broken. `bin/architecture
+# --include-untracked` builds the map from the working tree when that is what you want.
+untracked=$(git ls-files --others --exclude-standard -- "*.nix")
+if [ -n "$untracked" ]; then
+  echo "gate: note: not in the index, so not built: $(echo $untracked | tr '\n' ' ')" >&2
+fi
+
 # No jq: the CI runner's PATH does not carry it, and a gate that quietly finds no checks is
 # the failure this script exists to prevent.
 mapfile -t names < <(

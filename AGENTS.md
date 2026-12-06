@@ -56,6 +56,24 @@ contributes flake outputs; everything else is **per machine**. A per-machine con
 placed in `modules/flake/` would be evaluated once, for every machine at the same
 time — that mistake is what this split exists to make visible.
 
+### Enforced, not remembered
+
+`checks.shape` fails the gate for each of these, naming the file that broke it:
+
+| # | Rule | Why |
+| --- | --- | --- |
+| R1 | Only `flake.nix`, `clan.nix` and `topology.nix` sit at the root | a file at the root has no audience |
+| R2 | Every `.nix` file is referenced by another one | an unreachable file is dead code the reader still pays for |
+| R3 | `modules/flake/` names no machine | it is evaluated once, for every machine at the same time |
+| R4 | A clan service does not reach into another | two audiences behind one import |
+| R5 | One machine does not reach into another | a machine is its own boundary |
+| R6 | Every `modules/home/*.nix` is imported by `modules/home/default.nix` | the user axis has one seam |
+
+`nix build .#architecture` renders the map from `clan.nix` and the tree: `result/architecture.md`
+as Mermaid, `result/architecture.json` for anything that wants to query it. The same derivation is
+`checks.architecture`, so a map that omits a domain or a machine fails the gate rather than going
+quietly stale.
+
 ## Invariants
 
 Each of these is a trap that yields a plausible-looking wrong result.
