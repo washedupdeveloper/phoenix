@@ -43,6 +43,21 @@ written and the runner had registered. One `let` binding now names it once.
 R4 was measured on a clean clone (`git clone` → `./bin/gate`: 31 checks, 9 built there, exit
 0). R5 was closed by a switch on 2026-12-04.
 
+## The council clause
+
+The definition below also asks for a council round on the merge commit, `satisfied` by exit
+code. It has **not** been run. Measured 2026-12-06:
+
+- `council doctor` reports `fail bwrap -- not on PATH`, and a review is refused without
+  `--no-sandbox`;
+- the `hermes` adapter answers a 44.5 s probe, but a review creates no run directory and
+  prints nothing for 500 s — twice, on a detached worktree at `1267156`;
+- the `direct` adapter reports `not installed or not executable` once
+  `COUNCIL_DIRECT_MODEL`, `COUNCIL_DIRECT_API_KEY` and `COUNCIL_DIRECT_BASE_URL` are set.
+
+Closing it needs the `direct` extra built, or `bwrap` on PATH. Until one of those is true,
+the table is green and the definition is not met.
+
 ## What "reached" means
 
 Every row green, and a council round on the merge commit `satisfied` — by exit code, never
