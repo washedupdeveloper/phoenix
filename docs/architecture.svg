@@ -74,16 +74,16 @@
 <text x="528" y="322" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#e3e6eb">users</text>
 <text x="528" y="335" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="10" fill="#b6beca">user-nixolotl</text>
 
-<rect x="900" y="198" width="210" height="34" rx="7" fill="#141b24" stroke="#f1cf8a" stroke-width="1.5"/>
+<rect x="900" y="198" width="210" height="104" rx="7" fill="#141b24" stroke="#f1cf8a" stroke-width="1.5"/>
 <text x="912" y="215" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#e3e6eb">workstation</text>
 
-<path d="M 726 105 H 738 V 203 H 898" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M 726 193 H 752 V 207 H 898" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M 726 237 H 766 V 211 H 898" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M 726 281 H 780 V 215 H 898" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M 726 325 H 794 V 219 H 898" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M 726 325 H 808 V 223 H 898" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M 726 149 H 822 V 227 H 898" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M 726 105 C 803.400000 105, 820.600000 214, 898 214" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 726 193 C 803.400000 193, 820.600000 226, 898 226" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 726 237 C 803.400000 237, 820.600000 238, 898 238" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 726 281 C 803.400000 281, 820.600000 250, 898 250" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 726 325 C 803.400000 325, 820.600000 262, 898 262" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 726 325 C 803.400000 325, 820.600000 274, 898 274" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 726 149 C 803.400000 149, 820.600000 286, 898 286" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="24" y="806" width="12" height="12" rx="3" fill="#141b24" stroke="#485263" stroke-width="1.5"/>
 <text x="42" y="816" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#b6beca">module file</text>
 <rect x="160" y="806" width="12" height="12" rx="3" fill="#141b24" stroke="#78dba9" stroke-width="1.5"/>

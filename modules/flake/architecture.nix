@@ -98,7 +98,10 @@
       #     #21262e on a #101419 card is invisible at this size, so the border is #485263.
       nodeH = 26;
       serviceH = 34;
-      machineH = 34;
+      # One landing per edge, 12px apart: an arrowhead is ~7px, so 8px reads as a cluster.
+      edgeCount = builtins.length (lib.concatMap (i: i.machinesOf) instances);
+      landingStep = 12;
+      machineH = 20 + landingStep * edgeCount;
       rowH = 44;
       colW = 210;
       colX = {
@@ -163,21 +166,19 @@
 
       # Orthogonal, one lane per edge: the vertical run happens at a lane x that no other
       # edge uses, so traces never sit on top of one another.
-      laneX = k: colX.services + colW + 12 + k * 14;
-
       edge =
         k: i: m:
         let
           x1 = colX.services + colW;
           y1 = rowY serviceIdx.${i.module} + serviceH / 2;
           x2 = colX.machines - 2;
-          # each edge lands on its own row of the machine tile, so the last horizontal
-          # does not stack on its neighbours.
-          y2 = machineStartY + machineIdx.${m} * rowH + 5 + k * 4;
-          lx = laneX (k * builtins.length machines + machineIdx.${m});
+          # Each edge lands on its own row of the machine tile: curves that end apart cannot
+          # sit on top of one another, and they stay curves.
+          y2 = machineStartY + machineIdx.${m} * rowH + 16 + k * landingStep;
+          dx = (x2 - x1) * 0.45;
         in
         ''
-          <path d="M ${toString x1} ${toString y1} H ${toString lx} V ${toString y2} H ${toString x2}" fill="none" stroke="#b6beca" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arrow)"/>
+          <path d="M ${toString x1} ${toString y1} C ${toString (x1 + dx)} ${toString y1}, ${toString (x2 - dx)} ${toString y2}, ${toString x2} ${toString y2}" fill="none" stroke="#b6beca" stroke-width="1.5" marker-end="url(#arrow)"/>
         '';
 
       edgesSvg = lib.concatStringsSep "" (
