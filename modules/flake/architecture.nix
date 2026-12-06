@@ -48,7 +48,7 @@ in
 
       machineTags = m: tagNames (inventory.machines.${m}.tags or { });
 
-      instances = lib.mapAttrsToList (
+      rawInstances = lib.mapAttrsToList (
         name: i:
         let
           tags = lib.unique (lib.concatMap (r: tagNames (r.tags or { })) (lib.attrValues (i.roles or { })));
@@ -60,6 +60,37 @@ in
           machinesOf = lib.filter (m: lib.any (t: lib.elem t tags) (machineTags m)) machines;
         }
       ) (inventory.instances or { });
+
+      # The records the map is built from are validated through the same module system
+      # Clan runs, with `lib.types` -- not a second one. A field renamed upstream fails
+      # here, naming the option, instead of being swallowed by an `or` default and drawn
+      # as an empty box.
+      instanceType = lib.types.submodule {
+        options = {
+          name = lib.mkOption { type = lib.types.str; };
+          module = lib.mkOption { type = lib.types.str; };
+          input = lib.mkOption { type = lib.types.str; };
+          tags = lib.mkOption { type = lib.types.listOf lib.types.str; };
+          machinesOf = lib.mkOption { type = lib.types.listOf lib.types.str; };
+        };
+      };
+
+      validatedInstances =
+        (lib.evalModules {
+          modules = [
+            {
+              options.instances = lib.mkOption { type = lib.types.attrsOf instanceType; };
+              config.instances = builtins.listToAttrs (
+                map (i: {
+                  inherit (i) name;
+                  value = i;
+                }) rawInstances
+              );
+            }
+          ];
+        }).config.instances;
+
+      instances = lib.attrValues validatedInstances;
 
       # A user belongs to the machine whose configuration declares it.
       users = lib.concatMap (
