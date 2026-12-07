@@ -20,7 +20,7 @@ jobs:
   preflight:
     # The same selector as `gate.yml`. A host that cannot satisfy these labels is not
     # a host that can run the gate, which is the point of asking.
-    runs-on: [ self-hosted, linux, kvm ]
+    runs-on: [ self-hosted, Linux, kvm ]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
