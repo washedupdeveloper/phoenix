@@ -97,6 +97,33 @@ Both blocking ones were correct and are fixed: the section claimed "one finding 
 round" when rounds 2-4 never adjudicated it, and asked for verdicts recorded verbatim while
 giving single words.
 
+### Round 8: the clause is met
+
+```text
+PASS  base 0db033c1 → head db51f41b
+  reason: no proven blocking findings
+```
+
+Run on `db51f41` (the delivering HEAD at the time), one sample, `glm-5.4` through the
+`direct` agent, bwrap present, default proof mode:
+
+```sh
+nix shell nixpkgs#python3 nixpkgs#git nixpkgs#bubblewrap nixpkgs#gnugrep nixpkgs#coreutils \
+  nixpkgs#jq -c python3 -m council review -C <worktree at HEAD> --base HEAD^1 \
+  --agent direct --samples 1 --allow-single-sample
+```
+
+It follows two rounds that were not green, and both were right. Round 6 returned
+`INCOMPLETE — sample 1 returned nothing usable`. Round 7 returned `FAIL` on one blocking
+finding: the corrected proof for task 2.1 still checked only `architecture.md`, while the
+task claims the JSON model as well. That is a real gap, it was fixed in `db51f41`, and the
+corrected command was run before committing: `graph LR` present, JSON non-empty, machine
+named.
+
+This record lands one commit after the round it describes, because a verdict on a tree cannot
+be inside that same tree. The next round, if anyone wants one, starts from the commit that
+carries this paragraph.
+
 ### The risk this clause accepts
 
 A quotation proof can refute a true claim: round 1 refuted three missing-file findings with
