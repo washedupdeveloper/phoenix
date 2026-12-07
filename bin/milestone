@@ -29,16 +29,21 @@ if [ "${n:-0}" -ge 30 ]; then ok "R2 the gate runs $n checks"; else bad "R2 the 
 # propagates the failure), and the original bytes are put back from a copy -- `git checkout`
 # would restore the index and silently discard uncommitted edits to that file.
 probe=$(git ls-files 'vars/per-machine/workstation/*/secret' | head -1)
-backup=$(mktemp)
-restore() { [ -s "$backup" ] && cp "$backup" "$probe"; rm -f "$backup"; }
 if [ -n "$probe" ]; then
+  backup=$(mktemp)
+  gate_log=$(mktemp)
+  restore() { [ -s "$backup" ] && cp "$backup" "$probe"; rm -f "$backup" "$gate_log"; }
   cp "$probe" "$backup"
   trap restore EXIT
   printf 'plaintext, not a sops envelope\n' > "$probe"
-  if ./bin/gate >/dev/null 2>&1; then
+  # Non-zero alone proves nothing: the gate could have failed for an unrelated reason. The
+  # row is green only when the check names this file as the problem.
+  if ./bin/gate >"$gate_log" 2>&1; then
     bad "R2 the gate fails on a planted plaintext secret"
+  elif grep -q "not a sops envelope:.*$probe" "$gate_log"; then
+    ok "R2 the gate fails on a planted plaintext secret, naming it"
   else
-    ok "R2 the gate fails on a planted plaintext secret"
+    bad "R2 the gate failed, but not on the planted secret"
   fi
   restore
   trap - EXIT
