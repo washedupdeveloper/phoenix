@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "council",
+          "version": "2.0.0",
+          "rules": [
+            {
+              "id": "security",
+              "name": "Security",
+              "shortDescription": {
+                "text": "A security claim, settled by its proof."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "correctness",
+              "name": "Correctness",
+              "shortDescription": {
+                "text": "A correctness claim, settled by its proof."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "readability",
+              "name": "Readability",
+              "shortDescription": {
+                "text": "A readability claim, settled by its proof."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "architecture",
+              "name": "Architecture",
+              "shortDescription": {
+                "text": "An architecture claim, settled by its proof."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "performance",
+              "name": "Performance",
+              "shortDescription": {
+                "text": "A performance claim, settled by its proof."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            }
+          ]
+        }
+      },
+      "results": []
+    }
+  ]
+}

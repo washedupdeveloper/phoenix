@@ -97,32 +97,42 @@ Both blocking ones were correct and are fixed: the section claimed "one finding 
 round" when rounds 2-4 never adjudicated it, and asked for verdicts recorded verbatim while
 giving single words.
 
-### Round 8: the clause is met
+### The round that met it
 
 ```text
-PASS  base 0db033c1 → head db51f41b
+PASS  base 3bf7db2 → head 047005e
   reason: no proven blocking findings
 ```
 
-Run on `db51f41` (the delivering HEAD at the time), one sample, `glm-5.4` through the
-`direct` agent, bwrap present, default proof mode:
+Round 12, one sample, `kimi-k3.1-pro` through the `direct` agent, bwrap present, default proof
+mode — and this one was run with `--no-ephemeral --sarif`, so its evidence is in the repository
+rather than in a transcript:
 
-```sh
-nix shell nixpkgs#python3 nixpkgs#git nixpkgs#bubblewrap nixpkgs#gnugrep nixpkgs#coreutils \
-  nixpkgs#jq -c python3 -m council review -C <worktree at HEAD> --base HEAD^1 \
-  --agent direct --samples 1 --allow-single-sample
-```
+- `docs/council/round-12.verdict.json` — the run record, naming base `3bf7db2`, head `047005e`,
+  the prompt digest and the transport.
+- `docs/council/round-12.sarif` — the same verdict in the format a code scanner reads.
 
-It follows two rounds that were not green, and both were right. Round 6 returned
-`INCOMPLETE — sample 1 returned nothing usable`. Round 7 returned `FAIL` on one blocking
-finding: the corrected proof for task 2.1 still checked only `architecture.md`, while the
-task claims the JSON model as well. That is a real gap, it was fixed in `db51f41`, and the
-corrected command was run before committing: `graph LR` present, JSON non-empty, machine
-named.
+Both are verbatim. The verdict's `prompt` field names `/tmp/whl/...`, which is where this
+machine had unpacked the wheel it ran from; it records how the round was made, and nothing in
+the repository resolves through it.
 
-This record lands one commit after the round it describes, because a verdict on a tree cannot
-be inside that same tree. The next round, if anyone wants one, starts from the commit that
-carries this paragraph.
+The rounds before it were not noise:
+
+| # | Verdict | Finding, and where it was fixed |
+| --- | --- | --- |
+| 6 | INCOMPLETE | `sample 1 returned nothing usable` — no finding |
+| 7 | FAIL | the corrected map proof checked only `architecture.md` while the task claims the JSON too — fixed in `db51f41` |
+| 9 | INCOMPLETE | `nothing usable` again on a smaller diff |
+| 10 | FAIL | R2b's `git checkout --` would discard uncommitted edits; building a check directly does not show the gate propagates a failure — fixed in `3bf7db2` |
+| 11 | FAIL | the temp file leaked on the no-probe path; any non-zero gate exit counted as proof — fixed in `047005e` |
+| 12 | **PASS** | no proven blocking findings; one `low` finding refuted by an executed command |
+
+Every one of those was a real defect in this repository, found by the instrument, not a
+complaint about the instrument.
+
+The record lands one commit after the round it describes, because a verdict on a tree cannot
+live inside that tree. A later round, if anyone wants one, starts from the commit carrying this
+paragraph.
 
 ### The risk this clause accepts
 

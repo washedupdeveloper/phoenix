@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "run": "20261207-173300",
+  "base": "3bf7db23feedaedbf7150f2d99d45063c06258cd",
+  "head": "047005e7bea1c8bee8c7077e4472da110a87f490",
+  "worktree": true,
+  "staged": false,
+  "scope": {
+    "include": [],
+    "exclude": []
+  },
+  "diff_sha256": "ad1cf4506393468e47a2d8c6cedb14d69f23f4e444dcce73625ef15c8a104ffe",
+  "digest": "f908b96a9e8c88ff",
+  "prompt": "/tmp/whl/council/prompts/reviewer.md",
+  "prompt_bytes": 4165,
+  "prompt_limit": 32768,
+  "prompt_acknowledged": false,
+  "window_large_files": false,
+  "max_windows": 200,
+  "require_executed_proofs": false,
+  "sliced": false,
+  "time_budget": 1500,
+  "units": [],
+  "state_dir_ignored": false,
+  "agent": "direct",
+  "reviewer": "",
+  "agent_config": "https://api.surplusintelligence.ai/v1",
+  "agent_config_sha256": "fb011be182e0ebe3",
+  "profile": "council-generalist",
+  "profile_config": "https://api.surplusintelligence.ai/v1",
+  "profile_config_sha256": "fb011be182e0ebe3",
+  "reasoning": "profile-default",
+  "transport": "stream",
+  "idle_timeout": 120,
+  "reviewer_sandbox": true,
+  "ephemeral": false,
+  "pull_request": null,
+  "samples_requested": 1,
+  "allow_single_sample": true,
+  "sample_policy": "single-sample allowed by --allow-single-sample",
+  "samples_run": 1,
+  "agreement": null,
+  "samples": [
+    {
+      "index": 1,
+      "ok": true,
+      "attempts": 1,
+      "error": null,
+      "findings": 1
+    }
+  ],
+  "skipped": [],
+  "scope_ignored": [],
+  "scope_ignored_omitted": 0,
+  "context_digest": "ade46da821abce9c",
+  "context_depth": 3,
+  "context": [],
+  "unresolved": [],
+  "rules": [],
+  "references": [],
+  "verdict": "pass",
+  "exit_code": 0,
+  "reason": "no proven blocking findings",
+  "evidence_verdict": "pass",
+  "baseline": null,
+  "findings": [
+    {
+      "id": "F-01",
+      "dimension": "correctness",
+      "severity": "low",
+      "state": "refuted",
+      "location": "bin/milestone:43",
+      "claim": "A probe path containing `[` makes grep reject the regex, so a correct gate diagnostic is reported as a failure.",
+      "claims": [
+        "A probe path containing `[` makes grep reject the regex, so a correct gate diagnostic is reported as a failure."
+      ],
+      "detail": "grep -q not a sops envelope:.*vars/per-machine/workstation/host[/secret bin/milestone exited 2 without 'Invalid regular expression': not the failure the finding claims",
+      "proof": "[[\"repro\",{\"argv\":[\"grep\",\"-q\",\"not a sops envelope:.*vars/per-machine/workstation/host[/secret\",\"bin/milestone\"],\"contains\":\"Invalid regular expression\"}]]",
+      "proof_strength": "static",
+      "evidence": [
+        "sample-1.json"
+      ]
+    }
+  ]
+}
