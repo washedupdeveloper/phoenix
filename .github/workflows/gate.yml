@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   gate:
-    runs-on: [ self-hosted, linux, kvm ]
+    runs-on: [ self-hosted, Linux, kvm ]
     # A cold rebuild is minutes; a dependency bump that rebuilds the closure is longer.
     # This is a backstop against a hung runner, not a build budget.
     timeout-minutes: 120
