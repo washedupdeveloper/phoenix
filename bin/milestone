@@ -84,15 +84,19 @@ else
   bad "R5 deployed but not defined: ${extra:-nothing deployed at all}"
 fi
 
-# R6: the overlay is up AND carries the address this repository documents. `is-active`
-# alone would pass a machine whose address had drifted away from `vars/`.
-documented=$(cat vars/per-machine/workstation/mycelium/ip/value 2>/dev/null)
-live=$(ip -6 addr show mycelium 2>/dev/null | awk '/inet6/ {print $2}' | cut -d/ -f1 | head -1)
-if systemctl is-active --quiet mycelium 2>/dev/null &&
-  [ -n "$documented" ] && [ "$documented" = "$live" ]; then
-  ok "R6 overlay up at $documented"
+# R6: this host is a machine the repository declares, the overlay is up, and the interface
+# carries the address documented for this host. The host names itself, so no machine is
+# written down here; and every address is considered, because a link-local (fe80::) is
+# listed first and would otherwise hide the global one.
+machine=$(hostname -s 2>/dev/null)
+documented=$(cat "vars/per-machine/$machine/mycelium/ip/value" 2>/dev/null)
+live=$(ip -6 addr show mycelium 2>/dev/null | awk '/inet6/ {print $2}' | cut -d/ -f1)
+if printf '%s' "${names:-[]}" | grep -qF "\"$machine\"" &&
+  systemctl is-active --quiet mycelium 2>/dev/null &&
+  [ -n "$documented" ] && printf '%s\n' "$live" | grep -qxF "$documented"; then
+  ok "R6 $machine: overlay up at $documented"
 else
-  bad "R6 overlay up (documented ${documented:-none}, live ${live:-none})"
+  bad "R6 $machine: overlay up (declared in ${names:-[]}, documented ${documented:-none}, live: $(printf '%s' "$live" | tr '\n' ' '))"
 fi
 
 # R7: the cache
