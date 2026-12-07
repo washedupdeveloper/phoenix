@@ -18,7 +18,7 @@ neither it reports `unknown` rather than guessing at a pass.
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
 | R8 | The CI runner is online **and can boot a guest** | `./bin/milestone` checks the unit is active and that its own user can read and write `/dev/kvm` | green 2026-12-07 — was online and useless for two hours while `/dev/kvm` was absent |
-| R9 | CI has run the **gate** green on a pushed commit | `./bin/milestone` selects the `gate` workflow for HEAD, never the newest run of any workflow | green 2026-12-07 — see the run named below |
+| R9 | CI has run the **gate** green on a pushed commit | `./bin/milestone` selects the `gate` workflow for HEAD, never the newest run of any workflow | green 2026-12-07 — run `47901990084` on `7383db4` |
 | R10 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | green 2026-12-06 — merged as `b0b4325` |
 
 ## How the last rows were closed
@@ -100,27 +100,20 @@ giving single words.
 ### The round that met it
 
 ```text
-PASS  base 48c4dd7 → head 5efc5b1
+PASS  base 0942f9c → head 7383db4
   reason: no proven blocking findings
 ```
 
-Round 16, **three samples**, `kimi-k3.1-pro` through the `direct` agent, bwrap present, default
-proof mode, `--no-ephemeral --sarif`. Three samples rather than one because the README's own
-rule is that one sample is a review and three are a verdict; a single sample was the weakest
-claim in this milestone, so it was replaced rather than argued for.
+Round 17, **three samples**, `kimi-k3.1-pro` through the `direct` agent, bwrap present, default
+proof mode, `--no-ephemeral --sarif`. It returned no findings at all — not "none blocking",
+none.
 
-The evidence is in the repository, verbatim:
+The evidence is committed, verbatim: `docs/council/round-17.verdict.json` (base `0942f9c`, head
+`7383db4`) and `docs/council/round-17.sarif`.
 
-- `docs/council/round-16.verdict.json` — base `48c4dd7`, head `5efc5b1`, the prompt digest and
-  the transport.
-- `docs/council/round-16.sarif` — the same verdict for a code scanner.
-
-One finding was proven and is **not** blocking: `bin/milestone:99` says "overlay up" even when
-the failure was an inactive unit or a drifted address. It is recorded here, not fixed in this
-commit, because fixing it moves the tree past the commit the verdict judged — and a proven
-`low` readability finding does not block by council's own rule.
-
-The rounds before it were not noise:
+Three samples rather than one because one sample is a review and three are a verdict; and run
+again on `7383db4` rather than kept on `5efc5b1` because the three commits between them changed
+what the milestone proves.
 
 | # | Verdict | Finding, and where it was fixed |
 | --- | --- | --- |
@@ -134,14 +127,12 @@ The rounds before it were not noise:
 | 13 | — | killed before it started: the tree was about to change under it |
 | 14 | FAIL | R6 hardcoded the machine and read only the first address — `5efc5b1` |
 | 15 | — | died with no verdict and an empty run directory |
-| 16 | **PASS** | three samples, one proven `low` readability finding, nothing blocking |
+| 16 | PASS | three samples on `5efc5b1`, one proven `low` readability finding |
+| 17 | **PASS** | three samples on `7383db4`, no findings |
 
 Rounds 7, 10, 11 and 14 each found a real defect in this repository. Rounds 6, 9 and 15 found
 nothing because the run produced nothing usable — a property of the reviewer or the host, never
 a pass.
-
-The record lands one commit after the round it describes, because a verdict on a tree cannot
-live inside that tree.
 
 ### What the CI failure taught
 
@@ -154,6 +145,12 @@ check ran. Two rows had been claiming otherwise:
 - **R9** took the newest run of *any* workflow on HEAD. A green CodeQL run stood in for a red
   gate, and `04e089d` was reported green. It now selects the `gate` workflow by name, and says
   RED on that commit.
+
+Fixing those exposed a third, older defect: both workflows selected `linux` while the runner
+advertises `Linux` — GitHub's own label, and the one `modules/ci-runner.nix` documents. Label
+matching is case-sensitive, so a dispatched run sat queued for eight minutes beside an online,
+idle runner, then failed at startup. The selector now reads `[ self-hosted, Linux, kvm ]`, and
+run `47901990084` on `7383db4` completed green from it.
 
 ### The risk this clause accepts
 
