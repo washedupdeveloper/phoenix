@@ -1,18 +1,18 @@
 {
   "format": 1,
-  "run": "20261207-185043",
-  "base": "48c4dd7332d19217a6ab494264d670e314c5cf99",
-  "head": "5efc5b14628b879d7b3e1469570247653b1f35d8",
+  "run": "20261207-194250",
+  "base": "0942f9cf5d66c5573ff8643dec369a966ae0276e",
+  "head": "7383db47065d95f9be06454232abb7f555daf834",
   "worktree": true,
   "staged": false,
   "scope": {
     "include": [],
     "exclude": []
   },
-  "diff_sha256": "922ac6ef3f5e5e8efdedf8fdee841f079d0d8387863ca8ba4dda74871ce61f16",
+  "diff_sha256": "ed15f9228e466402ed063946f23b32d83677d23e184c0b137fbbd09bb833de23",
   "digest": "f908b96a9e8c88ff",
   "prompt": "/tmp/whl/council/prompts/reviewer.md",
-  "prompt_bytes": 4477,
+  "prompt_bytes": 3774,
   "prompt_limit": 32768,
   "prompt_acknowledged": false,
   "window_large_files": false,
@@ -60,7 +60,7 @@
       "ok": true,
       "attempts": 1,
       "error": null,
-      "findings": 1
+      "findings": 0
     }
   ],
   "skipped": [],
@@ -74,26 +74,8 @@
   "references": [],
   "verdict": "pass",
   "exit_code": 0,
-  "reason": "no proven blocking findings (1 proven non-blocking finding(s): F-01; 1 of them proven by quotation only)",
+  "reason": "no proven blocking findings",
   "evidence_verdict": "pass",
   "baseline": null,
-  "findings": [
-    {
-      "id": "F-01",
-      "dimension": "readability",
-      "severity": "low",
-      "state": "proven",
-      "location": "bin/milestone:99",
-      "claim": "Failure message hardcodes the phrase 'overlay up' even when the check failed because mycelium is inactive or the address drifted away.",
-      "claims": [
-        "Failure message hardcodes the phrase 'overlay up' even when the check failed because mycelium is inactive or the address drifted away."
-      ],
-      "detail": "milestone:99 says 'bad \"R6 $machine: overlay up (declared in ${names:-[]}, documented ${documented:-none}, live: $(printf \\'%s\\' \"$live\" | tr \\'\\\\n\\' \\' \\'))\"'",
-      "proof": "[[\"present\",{\"line\":99,\"path\":\"bin/milestone\",\"text\":\"bad \\\"R6 $machine: overlay up (declared in ${names:-[]}, documented ${documented:-none}, live: $(printf '%s' \\\"$live\\\" | tr '\\\\n' ' '))\\\"\"}]]",
-      "proof_strength": "static",
-      "evidence": [
-        "sample-3.json"
-      ]
-    }
-  ]
+  "findings": []
 }

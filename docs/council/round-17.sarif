@@ -61,33 +61,7 @@
           ]
         }
       },
-      "results": [
-        {
-          "ruleId": "readability",
-          "level": "note",
-          "message": {
-            "text": "Failure message hardcodes the phrase 'overlay up' even when the check failed because mycelium is inactive or the address drifted away.\n\nmilestone:99 says 'bad \"R6 $machine: overlay up (declared in ${names:-[]}, documented ${documented:-none}, live: $(printf \\'%s\\' \"$live\" | tr \\'\\\\n\\' \\' \\'))\"'"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "bin/milestone"
-                },
-                "region": {
-                  "startLine": 99
-                }
-              }
-            }
-          ],
-          "properties": {
-            "id": "F-01",
-            "severity": "low",
-            "state": "proven",
-            "blocking": false
-          }
-        }
-      ]
+      "results": []
     }
   ]
 }
