@@ -84,8 +84,16 @@ else
   bad "R5 deployed but not defined: ${extra:-nothing deployed at all}"
 fi
 
-# R6: the overlay
-if systemctl is-active --quiet mycelium 2>/dev/null; then ok "R6 overlay up"; else bad "R6 overlay up"; fi
+# R6: the overlay is up AND carries the address this repository documents. `is-active`
+# alone would pass a machine whose address had drifted away from `vars/`.
+documented=$(cat vars/per-machine/workstation/mycelium/ip/value 2>/dev/null)
+live=$(ip -6 addr show mycelium 2>/dev/null | awk '/inet6/ {print $2}' | cut -d/ -f1 | head -1)
+if systemctl is-active --quiet mycelium 2>/dev/null &&
+  [ -n "$documented" ] && [ "$documented" = "$live" ]; then
+  ok "R6 overlay up at $documented"
+else
+  bad "R6 overlay up (documented ${documented:-none}, live ${live:-none})"
+fi
 
 # R7: the cache
 if curl -sf -m 5 http://127.0.0.1:5000/nix-cache-info >/dev/null 2>&1; then
