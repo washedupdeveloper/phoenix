@@ -17,8 +17,8 @@ neither it reports `unknown` rather than guessing at a pass.
 | R5 | The running machine deploys only secrets the flake defines | `./bin/milestone` | green 2026-12-04 — switched to `11yc5jn…`; `/run/secrets` went 6 → 5, the extra having been the deleted monitor's |
 | R6 | The overlay is up on its documented address | `systemctl is-active mycelium`, `cat vars/per-machine/workstation/mycelium/ip/value` | green — `5db:53c6:9758:…:5039` |
 | R7 | The binary cache answers | `curl -s http://127.0.0.1:5000/nix-cache-info` | green |
-| R8 | The CI runner is online | `systemctl is-active github-runner-workstation-gate` | green 2026-12-05 — registered, *Listening for Jobs* |
-| R9 | CI has run the gate green on a pushed commit | `./bin/milestone` queries the API for a green run on HEAD | green 2026-12-06 — run `47644686735` on `b0b4325` |
+| R8 | The CI runner is online **and can boot a guest** | `./bin/milestone` checks the unit is active and that its own user can read and write `/dev/kvm` | green 2026-12-07 — was online and useless for two hours while `/dev/kvm` was absent |
+| R9 | CI has run the **gate** green on a pushed commit | `./bin/milestone` selects the `gate` workflow for HEAD, never the newest run of any workflow | green 2026-12-07 — see the run named below |
 | R10 | The work is on `main` | `git rev-list --count origin/main..HEAD` is 0 | green 2026-12-06 — merged as `b0b4325` |
 
 ## How the last rows were closed
@@ -142,6 +142,18 @@ a pass.
 
 The record lands one commit after the round it describes, because a verdict on a tree cannot
 live inside that tree.
+
+### What the CI failure taught
+
+The gate run on `04e089d` failed at its pre-flight: `/dev/kvm` was absent for the runner, so no
+check ran. Two rows had been claiming otherwise:
+
+- **R8** asked whether the unit was active. It was. The runner could not do its job, and the
+  row was green through two hours of failing CI. It now checks the capability, as the runner's
+  own user.
+- **R9** took the newest run of *any* workflow on HEAD. A green CodeQL run stood in for a red
+  gate, and `04e089d` was reported green. It now selects the `gate` workflow by name, and says
+  RED on that commit.
 
 ### The risk this clause accepts
 

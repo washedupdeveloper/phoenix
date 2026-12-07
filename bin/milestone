@@ -106,11 +106,14 @@ else
   bad "R7 binary cache answers"
 fi
 
-# R8: the runner is up and holding its connection
-if systemctl is-active --quiet github-runner-workstation-gate 2>/dev/null; then
-  ok "R8 the CI runner is online"
+# R8: the runner is up AND can do the job it exists for. `is-active` passed while the host
+# had no /dev/kvm, so CI's own pre-flight failed every run: the unit was online and useless.
+# Checked as the runner's own user, which is the account the job runs under.
+if systemctl is-active --quiet github-runner-workstation-gate 2>/dev/null &&
+  sudo -n -u github-runner-workstation-gate test -r /dev/kvm -a -w /dev/kvm 2>/dev/null; then
+  ok "R8 the CI runner is online and can boot a guest"
 else
-  bad "R8 the CI runner is online"
+  bad "R8 the CI runner is online and can boot a guest (/dev/kvm unusable for its user)"
 fi
 
 # R9: CI ran the gate green on the pushed HEAD. Proving it needs the network and a token;
@@ -119,8 +122,11 @@ head_sha=$(git rev-parse HEAD 2>/dev/null)
 tok=$(grep -oE 'oauth_token:[[:space:]]*[^[:space:]]+' "$HOME/.config/gh/hosts.yml" 2>/dev/null | sed 's/oauth_token:[[:space:]]*//' | head -1)
 ci=""
 if [ -n "$tok" ] && [ -n "$head_sha" ]; then
-  ci=$(GH_TOKEN="$tok" nix run nixpkgs#gh -- run list --commit "$head_sha" --limit 1 \
-        --json status,conclusion --jq '.[0] | "\(.status)/\(.conclusion)"' 2>/dev/null)
+  # The gate workflow only. Taking the newest run of any workflow let a green CodeQL run
+  # stand in for a red gate: `04e089d` reported green while its gate had failed.
+  ci=$(GH_TOKEN="$tok" nix run nixpkgs#gh -- run list --commit "$head_sha" --limit 20 \
+        --json workflowName,status,conclusion \
+        --jq '[.[] | select(.workflowName == "gate")][0] | "\(.status)/\(.conclusion)"' 2>/dev/null)
 fi
 case "$ci" in
   completed/success) ok "R9 CI ran the gate green on HEAD (${head_sha:0:7})" ;;
