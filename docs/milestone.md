@@ -100,20 +100,20 @@ giving single words.
 ### The round that met it
 
 ```text
-PASS  base 0942f9c → head 7383db4
+PASS  base 6d736d7 → head 0643199
   reason: no proven blocking findings
 ```
 
-Round 17, **three samples**, `kimi-k3.1-pro` through the `direct` agent, bwrap present, default
-proof mode, `--no-ephemeral --sarif`. It returned no findings at all — not "none blocking",
-none.
+Round 18, **three samples**, `kimi-k3.1-pro` through the `direct` agent, bwrap present, default
+proof mode, `--no-ephemeral --sarif`. No findings at all — not "none blocking", none.
 
-The evidence is committed, verbatim: `docs/council/round-17.verdict.json` (base `0942f9c`, head
-`7383db4`) and `docs/council/round-17.sarif`.
+The evidence is committed, verbatim: `docs/council/round-18.verdict.json` (base `6d736d7`, head
+`0643199`) and `docs/council/round-18.sarif`.
 
-Three samples rather than one because one sample is a review and three are a verdict; and run
-again on `7383db4` rather than kept on `5efc5b1` because the three commits between them changed
-what the milestone proves.
+Three samples rather than one because one sample is a review and three are a verdict. It was run
+again on `0643199` rather than kept on `7383db4` because the commits between them changed what
+the milestone proves — R9 now reads the latest completed gate run, and R8 asks whether the
+runner can boot a guest, not merely whether its unit is active.
 
 | # | Verdict | Finding, and where it was fixed |
 | --- | --- | --- |
@@ -128,7 +128,8 @@ what the milestone proves.
 | 14 | FAIL | R6 hardcoded the machine and read only the first address — `5efc5b1` |
 | 15 | — | died with no verdict and an empty run directory |
 | 16 | PASS | three samples on `5efc5b1`, one proven `low` readability finding |
-| 17 | **PASS** | three samples on `7383db4`, no findings |
+| 17 | PASS | three samples on `7383db4`, no findings |
+| 18 | **PASS** | three samples on `0643199`, no findings |
 
 Rounds 7, 10, 11 and 14 each found a real defect in this repository. Rounds 6, 9 and 15 found
 nothing because the run produced nothing usable — a property of the reviewer or the host, never

@@ -1,18 +1,18 @@
 {
   "format": 1,
-  "run": "20261207-194250",
-  "base": "0942f9cf5d66c5573ff8643dec369a966ae0276e",
-  "head": "7383db47065d95f9be06454232abb7f555daf834",
+  "run": "20261207-200506",
+  "base": "6d736d7feba45187ddc244b893334d2e79d52f3c",
+  "head": "064319980e972d733a1b5cb55374ed9a3578b6ff",
   "worktree": true,
   "staged": false,
   "scope": {
     "include": [],
     "exclude": []
   },
-  "diff_sha256": "ed15f9228e466402ed063946f23b32d83677d23e184c0b137fbbd09bb833de23",
+  "diff_sha256": "73cb6744168751b580dc0b2412bcce015d96fd804963bd96f9b9075d257b153a",
   "digest": "f908b96a9e8c88ff",
   "prompt": "/tmp/whl/council/prompts/reviewer.md",
-  "prompt_bytes": 3774,
+  "prompt_bytes": 3863,
   "prompt_limit": 32768,
   "prompt_acknowledged": false,
   "window_large_files": false,
