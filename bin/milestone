@@ -124,9 +124,12 @@ ci=""
 if [ -n "$tok" ] && [ -n "$head_sha" ]; then
   # The gate workflow only. Taking the newest run of any workflow let a green CodeQL run
   # stand in for a red gate: `04e089d` reported green while its gate had failed.
+  # The latest *completed* gate run. Taking the first entry made R9 red whenever a second
+  # run for the same commit was still in flight, and unknown when none had finished.
   ci=$(GH_TOKEN="$tok" nix run nixpkgs#gh -- run list --commit "$head_sha" --limit 20 \
-        --json workflowName,status,conclusion \
-        --jq '[.[] | select(.workflowName == "gate")][0] | "\(.status)/\(.conclusion)"' 2>/dev/null)
+        --json workflowName,status,conclusion,createdAt \
+        --jq '[.[] | select(.workflowName == "gate" and .status == "completed")]
+              | sort_by(.createdAt) | last | "\(.status)/\(.conclusion)"' 2>/dev/null)
 fi
 case "$ci" in
   completed/success) ok "R9 CI ran the gate green on HEAD (${head_sha:0:7})" ;;
