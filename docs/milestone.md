@@ -100,42 +100,48 @@ giving single words.
 ### The round that met it
 
 ```text
-PASS  base 3bf7db2 → head 047005e
+PASS  base 48c4dd7 → head 5efc5b1
   reason: no proven blocking findings
 ```
 
-Round 12, one sample, `kimi-k3.1-pro` through the `direct` agent, bwrap present, default proof
-mode — and this one was run with `--no-ephemeral --sarif`, so its evidence is in the repository
-rather than in a transcript:
+Round 16, **three samples**, `kimi-k3.1-pro` through the `direct` agent, bwrap present, default
+proof mode, `--no-ephemeral --sarif`. Three samples rather than one because the README's own
+rule is that one sample is a review and three are a verdict; a single sample was the weakest
+claim in this milestone, so it was replaced rather than argued for.
 
-- `docs/council/round-12.verdict.json` — the run record, naming base `3bf7db2`, head `047005e`,
-  the prompt digest and the transport.
-- `docs/council/round-12.sarif` — the same verdict in the format a code scanner reads.
+The evidence is in the repository, verbatim:
 
-Both are verbatim. The verdict's `prompt` field names `/tmp/whl/...`, which is where this
-machine had unpacked the wheel it ran from; it records how the round was made, and nothing in
-the repository resolves through it.
+- `docs/council/round-16.verdict.json` — base `48c4dd7`, head `5efc5b1`, the prompt digest and
+  the transport.
+- `docs/council/round-16.sarif` — the same verdict for a code scanner.
+
+One finding was proven and is **not** blocking: `bin/milestone:99` says "overlay up" even when
+the failure was an inactive unit or a drifted address. It is recorded here, not fixed in this
+commit, because fixing it moves the tree past the commit the verdict judged — and a proven
+`low` readability finding does not block by council's own rule.
 
 The rounds before it were not noise:
 
 | # | Verdict | Finding, and where it was fixed |
 | --- | --- | --- |
 | 6 | INCOMPLETE | `sample 1 returned nothing usable` — the model, not the tree |
-| 7 | FAIL | the corrected map proof checked only `architecture.md` while the task claims the JSON too — fixed in `db51f41` |
-| 8 | PASS | passed on `db51f41`, but the run was ephemeral: no artifact survived, so it could not be checked later — which is why round 12 was run again with `--no-ephemeral` |
-| 9 | INCOMPLETE | `nothing usable` again on a smaller diff — the model again |
-| 10 | FAIL | R2b's `git checkout --` would discard uncommitted edits; building a check directly does not show the gate propagates a failure — fixed in `3bf7db2` |
-| 11 | FAIL | the temp file leaked on the no-probe path; any non-zero gate exit counted as proof — fixed in `047005e` |
-| 12 | **PASS** | no proven blocking findings; one `low` finding refuted by an executed command |
+| 7 | FAIL | the map proof checked only `architecture.md` while the task claims the JSON too — `db51f41` |
+| 8 | PASS | passed on `db51f41`, ephemeral: no artifact survived, so it could not be checked later |
+| 9 | INCOMPLETE | `nothing usable` again — the model again |
+| 10 | FAIL | R2b's `git checkout --` would discard uncommitted edits; a check built directly does not show the gate propagates failure — `3bf7db2` |
+| 11 | FAIL | the temp file leaked on the no-probe path; any non-zero gate exit counted as proof — `047005e` |
+| 12 | PASS | one sample on `047005e`; evidence committed, but the claim was too weak to keep |
+| 13 | — | killed before it started: the tree was about to change under it |
+| 14 | FAIL | R6 hardcoded the machine and read only the first address — `5efc5b1` |
+| 15 | — | died with no verdict and an empty run directory |
+| 16 | **PASS** | three samples, one proven `low` readability finding, nothing blocking |
 
-Rounds 7, 10 and 11 each found a real defect in this repository and each is fixed. Rounds 6
-and 9 found nothing because the model returned nothing usable, which is a property of the
-reviewer, not a pass. Round 8 passed but left no evidence, so it was not accepted as proof of
-anything — a verdict nobody can re-check is a transcript.
+Rounds 7, 10, 11 and 14 each found a real defect in this repository. Rounds 6, 9 and 15 found
+nothing because the run produced nothing usable — a property of the reviewer or the host, never
+a pass.
 
 The record lands one commit after the round it describes, because a verdict on a tree cannot
-live inside that tree. A later round, if anyone wants one, starts from the commit carrying this
-paragraph.
+live inside that tree.
 
 ### The risk this clause accepts
 
