@@ -24,23 +24,26 @@ fi
 n=$(nix eval --impure --json '.#checks.x86_64-linux' --apply builtins.attrNames 2>/dev/null | jq length)
 if [ "${n:-0}" -ge 30 ]; then ok "R2 the gate runs $n checks"; else bad "R2 the gate runs ${n:-0} checks"; fi
 
-# R2b: a check must fail when its subject is wrong. One tracked sops envelope is
-# overwritten with plaintext and restored in the same breath; the restore runs from a trap
-# so an interrupted run cannot leave a secret-looking file behind.
+# R2b: the gate must fail when a check fails. One tracked sops envelope is overwritten with
+# plaintext, the whole gate is run (not the check alone: the claim is that the gate
+# propagates the failure), and the original bytes are put back from a copy -- `git checkout`
+# would restore the index and silently discard uncommitted edits to that file.
 probe=$(git ls-files 'vars/per-machine/workstation/*/secret' | head -1)
-restore() { git checkout -- "$probe" 2>/dev/null; }
+backup=$(mktemp)
+restore() { [ -s "$backup" ] && cp "$backup" "$probe"; rm -f "$backup"; }
 if [ -n "$probe" ]; then
+  cp "$probe" "$backup"
   trap restore EXIT
   printf 'plaintext, not a sops envelope\n' > "$probe"
-  if nix build --no-link .#checks.x86_64-linux.repo-secrets >/dev/null 2>&1; then
-    bad "R2 a planted plaintext secret is refused"
+  if ./bin/gate >/dev/null 2>&1; then
+    bad "R2 the gate fails on a planted plaintext secret"
   else
-    ok "R2 a planted plaintext secret is refused"
+    ok "R2 the gate fails on a planted plaintext secret"
   fi
   restore
   trap - EXIT
 else
-  bad "R2 a planted plaintext secret is refused (no tracked secret to mutate)"
+  bad "R2 the gate fails on a planted plaintext secret (no tracked secret to mutate)"
 fi
 
 # R3: the published tree
