@@ -10,8 +10,8 @@ neither it reports `unknown` rather than guessing at a pass.
 
 | # | Requirement | Proof | State |
 | --- | --- | --- | --- |
-| R1 | The machine is declared once and the gate builds it | `./bin/gate` includes `nixos-workstation` | green |
-| R2 | The gate runs every check and fails when one fails | `./bin/gate` prints the checks it ran and exits 1 on the first failure; a planted plaintext secret makes it exit 1 | green 2026-12-04 |
+| R1 | The machine is declared once and the gate builds it | `./bin/milestone` requires `nixosConfigurations` to be exactly `["workstation"]`, and the gate to build it | green |
+| R2 | The gate runs every check and fails when one fails | `./bin/milestone` counts the checks the gate names, then overwrites one tracked sops envelope with plaintext and requires `checks.repo-secrets` to refuse it — restoring the file from a trap | green 2026-12-06 |
 | R3 | The published tree is safe for anyone to read | `nix build .#checks.x86_64-linux.repo-secrets` | green |
 | R4 | A clean clone passes the gate | `./bin/milestone` clones HEAD and runs `./bin/gate` there | green 2026-12-05 — the clone runs the gate to exit 0 |
 | R5 | The running machine deploys only secrets the flake defines | `./bin/milestone` | green 2026-12-04 — switched to `11yc5jn…`; `/run/secrets` went 6 → 5, the extra having been the deleted monitor's |
