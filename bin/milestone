@@ -11,16 +11,37 @@ ok()   { rows+=("green   | $1"); }
 bad()  { rows+=("RED     | $1"); fail=1; }
 skip() { rows+=("unknown | $1"); }
 
-# R1: the machine is declared and the gate's check set contains it
-if ./bin/gate >/dev/null 2>&1 && nix eval --impure --json '.#nixosConfigurations' --apply builtins.attrNames 2>/dev/null | grep -q workstation; then
+# R1: exactly one machine is declared, it is `workstation`, and the gate builds it.
+# "Declared once" is a count, not a substring: a second entry would pass a grep.
+names=$(nix eval --impure --json '.#nixosConfigurations' --apply builtins.attrNames 2>/dev/null)
+if ./bin/gate >/dev/null 2>&1 && [ "$names" = '["workstation"]' ]; then
   ok "R1 declared once, built by the gate"
 else
-  bad "R1 declared once, built by the gate"
+  bad "R1 declared once, built by the gate (nixosConfigurations: ${names:-unreadable})"
 fi
 
 # R2: the gate names every check and refuses an empty set
 n=$(nix eval --impure --json '.#checks.x86_64-linux' --apply builtins.attrNames 2>/dev/null | jq length)
 if [ "${n:-0}" -ge 30 ]; then ok "R2 the gate runs $n checks"; else bad "R2 the gate runs ${n:-0} checks"; fi
+
+# R2b: a check must fail when its subject is wrong. One tracked sops envelope is
+# overwritten with plaintext and restored in the same breath; the restore runs from a trap
+# so an interrupted run cannot leave a secret-looking file behind.
+probe=$(git ls-files 'vars/per-machine/workstation/*/secret' | head -1)
+restore() { git checkout -- "$probe" 2>/dev/null; }
+if [ -n "$probe" ]; then
+  trap restore EXIT
+  printf 'plaintext, not a sops envelope\n' > "$probe"
+  if nix build --no-link .#checks.x86_64-linux.repo-secrets >/dev/null 2>&1; then
+    bad "R2 a planted plaintext secret is refused"
+  else
+    ok "R2 a planted plaintext secret is refused"
+  fi
+  restore
+  trap - EXIT
+else
+  bad "R2 a planted plaintext secret is refused (no tracked secret to mutate)"
+fi
 
 # R3: the published tree
 if nix build --no-link .#checks.x86_64-linux.repo-secrets >/dev/null 2>&1; then
