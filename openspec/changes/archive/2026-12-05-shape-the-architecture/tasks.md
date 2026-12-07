@@ -18,10 +18,12 @@ Each task names the command that proves it. The repository gate is `./bin/gate`.
 ## 2. The map
 
 - [x] 2.1 `nix build .#architecture` emits the Mermaid graph and the JSON model.
-      Prove: `nix build .#architecture && grep -c 'graph LR' result/architecture.md`
+      Prove: `nix build .#architecture && grep -c 'graph LR' result/architecture.md &&
+      test -s result/architecture.json && grep -q workstation result/architecture.json`
       Corrected 2026-12-06: `--no-link` creates no `result`, so the command as first
-      written could not have produced what the row below records. The evidence row was
-      produced with the link.
+      written could not have produced what the row below records. The JSON half was added
+      the same day: the task claims both artefacts, and the first correction only checked
+      the Markdown.
 - [x] 2.2 Every domain and machine is a node, and the check refuses a map that lost one.
       Prove: `nix build --no-link .#checks.x86_64-linux.architecture`; then delete a machine
       node from the generator and watch it fail
