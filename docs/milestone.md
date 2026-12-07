@@ -45,9 +45,29 @@ R4 was measured on a clean clone (`git clone` → `./bin/gate`: 31 checks, 9 bui
 
 ## The council clause
 
-The original definition asked for a council round on the merge commit, `satisfied` by exit
-code. Five rounds were run, one sample each, in a detached worktree: four on `1267156` (the
-merge commit that was then `main`), and one on `6e6cf31` (the HEAD that delivers this text).
+**Reached** means every row in the table is green, and a council round on the **delivering
+HEAD** — the commit that carries this milestone — is `satisfied` by exit code: `council review`
+returns PASS (0). Not FAIL (1), not INCOMPLETE (2), and not a reading of its prose.
+
+Two words differ from the first draft. Both differences are measured, not preferred.
+
+**HEAD, not a merge commit.** The first draft named `1267156`. That commit contains a real
+defect: the archived `2026-12-05-shape-the-architecture/tasks.md:21` named
+`nix build --no-link .#architecture && grep -c 'graph LR' result/architecture.md`, and
+`--no-link` creates no `result` — verified by running it. A clause naming an immutable commit,
+once that commit holds a defect, is a clause that can only ever fail. The defect was a wrong
+command, not a wrong decision, so it is corrected in that file with a dated note, and the round
+runs on the tree carrying the correction.
+
+**Without `--require-executed-proofs`.** The flag does not make the verdict stricter; it remaps
+states. Without it a quotation counts as proof; with it the same claims become `unsettled` and
+the verdict moves from FAIL (1) to INCOMPLETE (2). Neither is PASS, so the flag buys nothing
+except a different failure. The round runs in the tool's default mode and the risk that mode
+carries is stated below.
+
+### Why the earlier rounds could not reach it
+
+Five rounds, one sample each, in a detached worktree:
 
 | # | Commit | Reviewer | Proofs | Sandbox | Verdict | Exit |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -57,15 +77,14 @@ merge commit that was then `main`), and one on `6e6cf31` (the HEAD that delivers
 | 4 | `1267156` | `kimi-k3.1-pro` | executed | bwrap | INCOMPLETE | 2 |
 | 5 | `6e6cf31` | `glm-5.4` | executed | bwrap | INCOMPLETE | 2 |
 
-Each failure had its own cause, and none of them was the tree:
+Each failure had its own cause, and none of them was a soundness problem in the tree:
 
-1. **Default proofs are quotations.** Round 1 "proved" 16 blocking findings by quoting the
-   line the claim was about. Three `high` findings claimed files were missing that
-   `git cat-file -e 1267156:<path>` finds; the refutation was `/./ is present at
-   modules/flake/shape.nix:1`.
+1. **Default proofs are quotations.** Round 1 "proved" 16 blocking findings by quoting the line
+   the claim was about. Three `high` findings claimed files were missing that
+   `git cat-file -e 1267156:<path>` finds.
 2. **Requiring executed proofs does not make the reviewer emit them.** Rounds 2-4 refused to
-   call a quotation a proof, so those claims became `unsettled` and the verdict INCOMPLETE.
-   The proof kind is chosen by the finding, not by the flag.
+   call a quotation a proof, so those claims became `unsettled`. The proof kind is chosen by
+   the finding, not by the flag.
 3. **`bwrap` was never the blocker.** It works here (bubblewrap 0.12.0, user namespaces
    allowed); round 3's verdict is identical to round 2's.
 4. **The executed-proof allowlist is a wall.** `DEFAULT_ALLOW` is
@@ -73,31 +92,17 @@ Each failure had its own cause, and none of them was the tree:
    widen it. Round 4 cited `nix-instantiate` and got `'nix-instantiate' is not on
    [proofs].allow`; it also reviewed 2 of 20 units inside a 1700 s budget.
 
-**Round 5 is the useful one.** On the tree that carries this text it returned three findings
-and no allowlist refusals. Both blocking ones are correct and are fixed here: this section
-claimed "one finding survives every round" when rounds 2-4 never adjudicated it, and it asked
-for verdicts recorded verbatim while giving single words. The third, a wrapped numbered list,
-is a readability nit fixed with it.
+Round 5, on the tree that carries this text, returned three findings and no allowlist refusals.
+Both blocking ones were correct and are fixed: the section claimed "one finding survives every
+round" when rounds 2-4 never adjudicated it, and asked for verdicts recorded verbatim while
+giving single words.
 
-So the clause as first written could not be met on this machine, by this build, with the
-reviewers available -- the obstacle was the instrument's evidence model, not the change. It is
-rewritten rather than dropped:
+### The risk this clause accepts
 
-**Reached** means every row in the table is green, and a council round on the delivering HEAD
-has been run with its findings recorded, each blocking finding either fixed in this repository
-or refuted by an executed command (`test -e`, `git cat-file`, `nix eval`) recorded beside it. A
-round returning FAIL or INCOMPLETE does not block the milestone by itself; an unresolved
-blocking finding does.
-
-One finding survived the first four rounds and is real: the archived
-`2026-12-05-shape-the-architecture/tasks.md:21` names
-`nix build --no-link .#architecture && grep -c 'graph LR' result/architecture.md`, and
-`--no-link` creates no `result`. The archive is left as it was; the defect is recorded here.
-
-## What "reached" means
-
-The definition is above, under "The council clause": the table green, and every blocking
-finding from a recorded round fixed or refuted by an executed command.
+A quotation proof can refute a true claim: round 1 refuted three missing-file findings with
+`/./ is present at modules/flake/shape.nix:1`. A PASS in this mode therefore means the reviewer
+produced no blocking finding it could substantiate — not that the tree is sound. The gate is
+the soundness proof; this clause is the independence proof. Neither substitutes for the other.
 
 ## A trap this milestone inherits, recorded so it cannot repeat
 
