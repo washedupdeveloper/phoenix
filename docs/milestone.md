@@ -120,15 +120,18 @@ The rounds before it were not noise:
 
 | # | Verdict | Finding, and where it was fixed |
 | --- | --- | --- |
-| 6 | INCOMPLETE | `sample 1 returned nothing usable` — no finding |
+| 6 | INCOMPLETE | `sample 1 returned nothing usable` — the model, not the tree |
 | 7 | FAIL | the corrected map proof checked only `architecture.md` while the task claims the JSON too — fixed in `db51f41` |
-| 9 | INCOMPLETE | `nothing usable` again on a smaller diff |
+| 8 | PASS | passed on `db51f41`, but the run was ephemeral: no artifact survived, so it could not be checked later — which is why round 12 was run again with `--no-ephemeral` |
+| 9 | INCOMPLETE | `nothing usable` again on a smaller diff — the model again |
 | 10 | FAIL | R2b's `git checkout --` would discard uncommitted edits; building a check directly does not show the gate propagates a failure — fixed in `3bf7db2` |
 | 11 | FAIL | the temp file leaked on the no-probe path; any non-zero gate exit counted as proof — fixed in `047005e` |
 | 12 | **PASS** | no proven blocking findings; one `low` finding refuted by an executed command |
 
-Every one of those was a real defect in this repository, found by the instrument, not a
-complaint about the instrument.
+Rounds 7, 10 and 11 each found a real defect in this repository and each is fixed. Rounds 6
+and 9 found nothing because the model returned nothing usable, which is a property of the
+reviewer, not a pass. Round 8 passed but left no evidence, so it was not accepted as proof of
+anything — a verdict nobody can re-check is a transcript.
 
 The record lands one commit after the round it describes, because a verdict on a tree cannot
 live inside that tree. A later round, if anyone wants one, starts from the commit carrying this
